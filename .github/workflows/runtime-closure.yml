@@ -43,7 +43,7 @@ jobs:
       - name: Whitespace and frozen change boundary
         run: |
           git diff-tree --check HEAD^ HEAD
-          git diff --exit-code 82c01d28a8e862ed96b48da8ab405589329a8553 -- docs/WORSHIP_ARRANGEMENT_GRAMMAR_v1.md docs/WORSHIP_ARRANGEMENT_GRAMMAR_v1.freeze.json src/grammar/worship-arrangement-grammar-v1.0.1.canonical.json
+          git diff --exit-code cb22dce8711b8f8a7445c8c9858d2f1ab2cdcc58 -- docs/WORSHIP_ARRANGEMENT_GRAMMAR_v1.md docs/WORSHIP_ARRANGEMENT_GRAMMAR_v1.freeze.json src/grammar/worship-arrangement-grammar-v1.1.0.canonical.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
