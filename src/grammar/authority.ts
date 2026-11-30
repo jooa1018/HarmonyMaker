@@ -13,16 +13,16 @@ import { semanticDigest, type SemanticDigest } from "../domain/digest/canonical"
 import type { AlgorithmConfigDigestRegistry, AlgorithmVersionRegistry } from "../domain/registries";
 import baselinePayload from "./wag-v1-diagnostic-baseline.canonical.json";
 import extensionPayload from "./wag-v1-diagnostic-extension.canonical.json";
-import grammarPayload from "./worship-arrangement-grammar-v1.0.1.canonical.json";
+import grammarPayload from "./worship-arrangement-grammar-v1.1.0.canonical.json";
 
 export const FROZEN_WAG_AUTHORITY = Object.freeze({
-  grammarConfigDigest: "5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482" as SemanticDigest,
+  grammarConfigDigest: "74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f" as SemanticDigest,
   presetProfileDigest: "ae0fce2af71b10e7f387521b22fe737cb840f02881b95121761b2953154cd681" as SemanticDigest,
   baselineDiagnosticDigest: "96e396a1fdb97a9cc9eba2b21a20c709cd5a96285126bfba1a406cba2f42ef70" as SemanticDigest,
   extensionDiagnosticDigest: "aee570a5fc6110107979c40708ebb0b48f645e23853a0e75084854c2cd6ce794" as SemanticDigest,
   diagnosticRegistryDigest: "0bdb9f5067cba55dad165d3679460a04f21e98b450a4624fa21eca1ffa3dcc77" as SemanticDigest,
   diagnosticDefinitionCount: 99,
-  grammarVersion: "grammar-v1.0.1",
+  grammarVersion: "grammar-v1.1.0",
   presetProfileVersion: "preset-profile-v2-b15-v0",
   diagnosticRegistryVersion: "diagnostic-registry-v3-wag1-v0",
 });
@@ -51,13 +51,13 @@ export const WAG_OWNED_CONFIG_DIGEST_BINDINGS: Readonly<Pick<
 const WAG_VERSION_BINDINGS: Readonly<Partial<AlgorithmVersionRegistry>> = Object.freeze({
   grammarVersion: FROZEN_WAG_AUTHORITY.grammarVersion,
   presetProfileVersion: FROZEN_WAG_AUTHORITY.presetProfileVersion,
-  plannerVersion: "planner-v2-wag1-v0-r1",
-  activityPlannerVersion: "activity-planner-v2-lead-coupled-v0-r1",
-  anchorPlannerVersion: "anchor-planner-v2-b15-local-v0-r1",
-  solverVersion: "solver-v2-b15-local-v0-r1",
-  assemblerVersion: "assembler-v2-lasc-v0-r1",
-  validatorVersion: "validator-v2-lasi-v0-r1",
-  metricsVersion: "metrics-v2-lasi-v0-r1",
+  plannerVersion: "planner-v3-wag1-1-r1",
+  activityPlannerVersion: "activity-planner-v3-reachability-r1",
+  anchorPlannerVersion: "anchor-planner-v3-phrase-dp-r1",
+  solverVersion: "solver-v3-phrase-dp-r1",
+  assemblerVersion: "assembler-v3-conditioned-pair-r1",
+  validatorVersion: "validator-v3-lasi-nct-r1",
+  metricsVersion: "metrics-v3-lasi-nct-r1",
   diagnosticRegistryVersion: FROZEN_WAG_AUTHORITY.diagnosticRegistryVersion,
 });
 

@@ -11,11 +11,12 @@ import type {
   GeneratedVoiceEvent,
   RealizedHarmonyAnchor,
 } from "../domain/generation/model";
-import { addFractions, compareFractions, fraction, subtractFractions, type Fraction } from "../domain/fraction";
+import { addFractions, compareFractions, divideFractions, fraction, subtractFractions, type Fraction } from "../domain/fraction";
 import type { ArrangementActivityPlan, ArrangementAnchorPlan, ArrangementIntentPlan, HarmonyAnchorDirective } from "../domain/plans";
 import { containsPitch, pitchMidiNumber, type Alter, type SpelledPitch, type SpelledPitchClass, type Step } from "../domain/pitch";
 import { durationRate } from "../domain/rates";
 import { comparePositions, compareRanges, type MusicalPosition, type MusicalRange } from "../domain/time";
+import { generatedNctViolations } from "../integrity/generated-nct-invariant";
 import { loadFrozenWagAuthority } from "./authority";
 import type { WagLifecycleInput } from "./lifecycle";
 
@@ -259,6 +260,7 @@ function checkTrack(
   for (let index = 0; index < ordered.length; index += 1) {
     const event = ordered[index];
     const previous = ordered[index - 1];
+    const following = ordered[index + 1];
     const groupKey = `${positionKey(event.range.start)}:${event.kind}`;
     const eventOrdinal = eventGroups.get(groupKey) ?? 0;
     eventGroups.set(groupKey, eventOrdinal + 1);
@@ -282,7 +284,9 @@ function checkTrack(
       if (previous?.kind === "note" && previous.tieStart) diagnostics.push(rawDiagnostic("INPUT_INVALID_TIE", candidate.id, { reason: "TIE_INTO_REST", trackPlanId }, event.range));
       continue;
     }
-    if (event.source !== "anchor") diagnostics.push(rawDiagnostic("GENERATED_ILLEGAL_NCT", candidate.id, { reason: "NON_ANCHOR_AUTOMATIC_SOURCE", trackPlanId }, event.range));
+    if (event.source !== "anchor" && event.source !== "planned-nct") {
+      diagnostics.push(rawDiagnostic("GENERATED_ILLEGAL_NCT", candidate.id, { reason: "NON_ANCHOR_AUTOMATIC_SOURCE", trackPlanId }, event.range));
+    }
     if (!containsPitch(performer.hardRange, event.pitch)) diagnostics.push(rawDiagnostic("GENERATED_OUT_OF_RANGE", candidate.id, { trackPlanId }, event.range));
     const atom = atomAt(context, event.range);
     const role = phrase ? roleAt(context, phrase.id, trackPlanId) : undefined;
@@ -294,7 +298,24 @@ function checkTrack(
       diagnostics.push(rawDiagnostic("GENERATED_NO_CHORD_POLICY_VIOLATION", candidate.id, { trackPlanId }, event.range));
     }
     const directive = event.originDirectiveId ? context.directiveById[event.originDirectiveId] : undefined;
-    if (!directive || directive.kind !== "chord-tone" || directive.trackPlanId !== trackPlanId
+    if (event.source === "planned-nct") {
+      // Generated NCT: the independent 13-condition invariant (design §7.1) replaces the chord-tone directive check.
+      for (const reason of generatedNctViolations({
+        presetId: context.input.effectiveConfig.presetId,
+        source: context.input.source,
+        effectiveChordTimeline: context.input.effectiveChordTimeline,
+        sourceLeadAtomization: context.input.sourceLeadAtomization,
+        anchorPlan: context.anchorPlan,
+        anchorLocks: context.input.locks?.anchor ?? [],
+        trackPlanId,
+        role,
+        event,
+        previous,
+        next: following,
+      })) {
+        diagnostics.push(rawDiagnostic("GENERATED_ILLEGAL_NCT", candidate.id, { reason, trackPlanId }, event.range));
+      }
+    } else if (!directive || directive.kind !== "chord-tone" || directive.trackPlanId !== trackPlanId
       || !positionEqual(directive.position, event.range.start) || directive.chordSpanId !== span?.id) {
       diagnostics.push(rawDiagnostic("WAG_V1_ANCHOR_SOLVER_SELECTION_PARITY_MISMATCH", candidate.id, { trackPlanId }, event.range));
     } else if (span?.parseResult.status === "ok") {
@@ -528,12 +549,21 @@ export async function validateWagCandidate(
   const trackEntries = Object.entries(candidate.generatedEventsByTrack);
   const pathIsAscii = /^[\x20-\x7E]+$/.test(candidate.canonicalPathKey);
   if (!pathIsAscii || (trackEntries.length === 0
-    ? candidate.canonicalPathKey !== "wag1-local-v1|tx=0"
-    : !/^wag1-local-v1\|tx=2(?:\|d=\d+,tr=[12],a=[0-4],dir=-?\d+,m=-?\d+,s=-?\d+,x=-?\d+,o=-?\d+)+$/.test(candidate.canonicalPathKey))) {
+    ? candidate.canonicalPathKey !== "wag1-phrase-v1|tx=0"
+    : !/^wag1-phrase-v1\|tx=2(?:\|d=\d+,tr=[12],a=[0-4],dir=-?\d+,m=-?\d+,s=-?\d+,x=-?\d+,o=-?\d+)+$/.test(candidate.canonicalPathKey))) {
     raw.push(rawDiagnostic("CANDIDATE_PROJECTION_INVALID", candidate.id, { reason: "CANONICAL_PATH_KEY_INVALID" }));
   }
   if (trackEntries.length > input.effectiveConfig.maxHarmonyTracks) raw.push(rawDiagnostic("TRACK_ROLE_CONFLICT", candidate.id, { reason: "MAX_HARMONY_TRACKS_EXCEEDED" }));
-  for (const [trackPlanId, events] of trackEntries) raw.push(...checkTrack(candidate, trackPlanId, events, context));
+  for (const [trackPlanId, events] of trackEntries) {
+    raw.push(...checkTrack(candidate, trackPlanId, events, context));
+    // Every planned-NCT directive of a candidate track is realized by exactly one planned-nct note (design §7.1).
+    for (const directive of context.anchorPlan.phraseAnchorPlans.flatMap((phrase) => phrase.anchorDirectives)) {
+      if (directive.kind !== "planned-nct" || directive.trackPlanId !== trackPlanId) continue;
+      const realized = events.filter((event) => event.kind === "note"
+        && event.source === "planned-nct" && event.originDirectiveId === directive.id).length;
+      if (realized !== 1) raw.push(rawDiagnostic("WAG_V1_ANCHOR_SOLVER_SELECTION_PARITY_MISMATCH", candidate.id, { reason: "NCT_DIRECTIVE_UNREALIZED", trackPlanId }));
+    }
+  }
   const trackIds = new Set(trackEntries.map(([trackPlanId]) => trackPlanId));
   for (const anchor of candidate.realizedAnchors) {
     if (!trackIds.has(anchor.trackPlanId)) raw.push(rawDiagnostic("WAG_V1_DROPOUT_PROJECTION_MISMATCH", candidate.id, { reason: "PEER_ANCHOR_IN_MARGINAL", trackPlanId: anchor.trackPlanId }));
@@ -569,7 +599,8 @@ export async function validateWagCandidate(
   if (trackEntries.length === 2) {
     const performers = trackEntries.map(([trackPlanId]) => input.assignments.find((assignment) => assignment.trackPlanId === trackPlanId)?.performerId);
     if (!performers[0] || performers[0] === performers[1]) raw.push(rawDiagnostic("PERFORMER_DOUBLE_BOOKED", candidate.id, { reason: "PAIR_PERFORMER_COLLISION" }));
-    let overlap = fraction(0);
+    // WAG §18.3 item 9: overlap in primary pulses, each overlap event in the pulse at its own start.
+    let overlapPulses = fraction(0);
     let distinctCount = 0;
     const [first, second] = trackEntries.map(([, events]) => events.filter((event) => event.kind === "note"));
     for (const upperEvent of first) {
@@ -579,10 +610,11 @@ export async function validateWagCandidate(
       if (!atom?.pitch) continue;
       const midis = [pitchMidiNumber(upperEvent.pitch), pitchMidiNumber(atom.pitch), pitchMidiNumber(lowerEvent.pitch)].sort((left, right) => right - left);
       if (!(midis[0] > midis[1] && midis[1] > midis[2])) raw.push(rawDiagnostic("GENERATED_VOICE_CROSSING", candidate.id, { reason: "PAIR_STRICT_ORDER" }, upperEvent.range));
-      overlap = addFractions(overlap, rangeDuration(upperEvent.range, context.measureDurations));
+      overlapPulses = addFractions(overlapPulses,
+        divideFractions(rangeDuration(upperEvent.range, context.measureDurations), primaryPulse(input, upperEvent.range.start)));
       if (new Set(midis).size === 3) distinctCount += 1;
     }
-    if (distinctCount < 2 || compareFractions(overlap, primaryPulse(input, input.source.phraseRegions[0].range.start)) < 0) {
+    if (distinctCount < 2 || compareFractions(overlapPulses, fraction(1)) < 0) {
       raw.push(rawDiagnostic("GRAMMAR_BLOCKED", candidate.id, { reason: "PAIR_PERCEPTIBILITY" }));
     }
   }

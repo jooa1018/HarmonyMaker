@@ -102,11 +102,27 @@ function densityMetrics(input: WagLifecycleInput, tracks: readonly GeneratedHarm
   return result;
 }
 
-function sourceChordRespect(input: WagLifecycleInput, tracks: readonly GeneratedHarmonyTrack[]) {
+/**
+ * A note keeps its generated-NCT identity (design D33): its directive is a planned-nct directive and its spelled pitch
+ * class is still the Anchor-owned `pitchClass` of the NonChordTonePlan. Pitch-changing user edits lose it.
+ */
+function isPlannedNctNote(anchorPlan: ArrangementAnchorPlan, event: Extract<GeneratedVoiceEvent, { readonly kind: "note" }>): boolean {
+  if (event.originDirectiveId === undefined) return false;
+  for (const phrase of anchorPlan.phraseAnchorPlans) {
+    const directive = phrase.anchorDirectives.find((item) => item.id === event.originDirectiveId);
+    if (directive?.kind !== "planned-nct") continue;
+    const plan = phrase.nctPlans.find((item) => item.id === directive.nctPlanId);
+    return plan !== undefined && (plan.kind === "passing" || plan.kind === "neighbor")
+      && plan.pitchClass.step === event.pitch.step && plan.pitchClass.alter === event.pitch.alter;
+  }
+  return false;
+}
+
+function sourceChordRespect(input: WagLifecycleInput, anchorPlan: ArrangementAnchorPlan, tracks: readonly GeneratedHarmonyTrack[]) {
   let numerator = 0;
   let denominator = 0;
   for (const event of tracks.flatMap((track) => track.events)) {
-    if (event.kind !== "note") continue;
+    if (event.kind !== "note" || isPlannedNctNote(anchorPlan, event)) continue;
     denominator += 1;
     const span = chordFor(input, event.range);
     if (span?.parseResult.status === "ok" && chordContainsPitch(span.parseResult.chord.root, span.parseResult.chord.tones, event.pitch)) numerator += 1;
@@ -115,7 +131,9 @@ function sourceChordRespect(input: WagLifecycleInput, tracks: readonly Generated
 }
 
 function plannedNctResolution(anchorPlan: ArrangementAnchorPlan, tracks: readonly GeneratedHarmonyTrack[]) {
-  const plans = anchorPlan.phraseAnchorPlans.flatMap((phrase) => phrase.nctPlans);
+  // Only the plans of the tracks the snapshot contains count (design §7.4): a marginal snapshot omits its peer's plans.
+  const plans = anchorPlan.phraseAnchorPlans.flatMap((phrase) => phrase.nctPlans)
+    .filter((plan) => tracks.some((track) => track.trackPlanId === plan.trackPlanId));
   const resolved = plans.filter((plan) => tracks.find((track) => track.trackPlanId === plan.trackPlanId)?.events.some((event) => event.kind === "note" && event.originDirectiveId === plan.resolutionDirectiveId && comparePositions(event.range.start, plan.resolutionDeadline) <= 0)).length;
   return countRate(resolved, plans.length);
 }
@@ -152,7 +170,7 @@ export async function validateEditedSnapshot(input: {
       if (!atom?.pitch || !placement || (placement === "upper" ? pitchMidiNumber(event.pitch) <= pitchMidiNumber(atom.pitch) : pitchMidiNumber(event.pitch) >= pitchMidiNumber(atom.pitch))) rawDiagnostics.push(raw("GENERATED_VOICE_CROSSING", event.id, { trackPlanId: track.trackPlanId }, event.range));
       const span = chordFor(input.lifecycleInput, event.range);
       if (span?.parseResult.status !== "ok") rawDiagnostics.push(raw("GENERATED_NO_CHORD_POLICY_VIOLATION", event.id, { trackPlanId: track.trackPlanId }, event.range));
-      else if (!chordContainsPitch(span.parseResult.chord.root, span.parseResult.chord.tones, event.pitch)) rawDiagnostics.push(raw("GENERATED_CHORD_ROLE_CONFLICT", event.id, { reason: "SOURCE_TONE_ILLEGAL", trackPlanId: track.trackPlanId }, event.range));
+      else if (!chordContainsPitch(span.parseResult.chord.root, span.parseResult.chord.tones, event.pitch) && !isPlannedNctNote(input.anchorPlan, event)) rawDiagnostics.push(raw("GENERATED_CHORD_ROLE_CONFLICT", event.id, { reason: "SOURCE_TONE_ILLEGAL", trackPlanId: track.trackPlanId }, event.range));
       if (event.originDirectiveId) {
         const directive = directives[event.originDirectiveId];
         const realized = input.realizedAnchors.find((anchor) => anchor.directiveId === event.originDirectiveId && anchor.trackPlanId === track.trackPlanId && positionEqual(anchor.position, event.range.start) && pitchEqual(anchor.pitch, event.pitch));
@@ -194,7 +212,7 @@ export async function validateEditedSnapshot(input: {
     maxLeapSemitonesByTrack,
     hardDiagnosticCount: diagnostics.filter((diagnostic) => diagnostic.severity === "blocking" || diagnostic.severity === "error").length,
     plannedNctResolution: plannedNctResolution(input.anchorPlan, input.tracks),
-    sourceChordRespect: sourceChordRespect(input.lifecycleInput, input.tracks),
+    sourceChordRespect: sourceChordRespect(input.lifecycleInput, input.anchorPlan, input.tracks),
   };
   return { valid: diagnostics.length === 0, diagnostics, metrics };
 }

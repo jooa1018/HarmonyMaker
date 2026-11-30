@@ -1,20 +1,21 @@
 # HarmonyMaker — Worship Arrangement Grammar v1
 ## B1.5-Style Lead-Coupled Source-First Production Contract
-### Frozen v0 Implementation Contract
+### Frozen Implementation Contract — v1.1 amendment
 
 > 문서 경로: `docs/WORSHIP_ARRANGEMENT_GRAMMAR_v1.md`  
 > 문서 상태: **FROZEN FOR IMPLEMENTATION**  
 > Grammar ID: `worship-arrangement-grammar-v1`  
-> Semantic Version: `1.0.1`  
-> AlgorithmVersionRegistry `grammarVersion`: `grammar-v1.0.1`  
-> Canonical Grammar Config: `src/grammar/worship-arrangement-grammar-v1.0.1.canonical.json`  
-> Canonical Grammar Config Semantic Digest: `5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482`  
+> Semantic Version: `1.1.0`  
+> AlgorithmVersionRegistry `grammarVersion`: `grammar-v1.1.0`  
+> Canonical Grammar Config: `src/grammar/worship-arrangement-grammar-v1.1.0.canonical.json`  
+> Canonical Grammar Config Semantic Digest: `74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f`  
 > Preset Profile Version: `preset-profile-v2-b15-v0`  
 > Preset Profile Semantic Digest: `ae0fce2af71b10e7f387521b22fe737cb840f02881b95121761b2953154cd681`  
 > Diagnostic Baseline Semantic Digest: `96e396a1fdb97a9cc9eba2b21a20c709cd5a96285126bfba1a406cba2f42ef70`  
 > Diagnostic Extension Semantic Digest: `aee570a5fc6110107979c40708ebb0b48f645e23853a0e75084854c2cd6ce794`  
 > Full Diagnostic Registry Digest: `0bdb9f5067cba55dad165d3679460a04f21e98b450a4624fa21eca1ffa3dcc77`  
 > 작성 기준일: 2026-08-13  
+> 개정일: 2026-11-30 (v1.0.1 → v1.1.0, 설계 docs/implementation/WAG_v1.1_PHRASE_PLANNING_DESIGN.md)  
 > 적용 모드: `worship-band-v1 / band-supported`
 
 ---
@@ -35,12 +36,21 @@ KNOWN_LOCAL_QUALITY_LIMITATIONS_ACCEPTED_FOR_V0 = YES
 SOL_ULTRA_ONE_SHOT_IMPLEMENTATION_CONTRACT_READY = YES
 ```
 
+v1.1 amendment 선언(위 선언은 그대로 유지한다):
+
+```text
+V1_1_PHRASE_PLANNING = REQUIRED
+V1_1_CONTROLLED_GENERATED_NCT = LEAD_PARALLEL_ALL_PRESETS + COLOUR_PARALLEL_FULL_ONLY
+V1_1_PHRASE_FINAL_REFINEMENT = SOFT_COST
+V1_1_SECOND_VOICE = UPPER_PRIMARY_LOWER_CONDITIONED_SINGLE_LINE
+```
+
 이 선언은 다음을 뜻한다.
 
 1. 연구 단계에서 선택된 B1.5형 방향을 production 도메인 계약으로 번역한다.
 2. PR #7 연구 코드를 그대로 병합하거나 두 번째 domain authority로 만들지 않는다.
 3. Step 4에서 멈추는 계약이 아니다. 이 계약을 기준으로 남은 Intent, Activity, Anchor, Solver, Assembler, Validator, UI, playback/export 및 제품 통합을 끝까지 구현할 수 있다.
-4. 구현 중 더 좋아 보인다는 이유만으로 B3, 생성 NCT, stable color, expressive rerank 또는 새 grammar를 발명하지 않는다.
+4. 구현 중 더 좋아 보인다는 이유만으로 v1.1이 명시한 범위 밖에서 B3, 생성 NCT, stable color, expressive rerank 또는 새 grammar를 발명하지 않는다.
 5. 진짜 P0 모순이 아닌 이상 이 문서를 구현 단계에서 재설계하지 않는다.
 
 ## 0.1 기준선
@@ -71,12 +81,34 @@ HarmonyMaker_Post_RC7_Design_Amendment_v1_1.md
 
 단, 위 연구 문서는 이 문서가 채택한 조항의 근거이며 제품/domain 정본을 자동으로 대체하지 않는다.
 
+v1.1 amendment 기준선:
+
+```text
+v1.1 base commit = 29a5b94 (branch codex/harmonymaker-source-boundary-v1)
+v1.1 design document = docs/implementation/WAG_v1.1_PHRASE_PLANNING_DESIGN.md
+```
+
+v1.1 amendment(WAG semantic version `1.0.1` → `1.1.0`)는 위 설계 문서가 제안한 변경을 이 문서에 반영한 것이다. 설계 단계 측정 증거 요약은 다음과 같다. 측정 대상은 Appendix B의 5곡 × 5 voicing, preset `standard`이고 metric 정의는 설계 문서 §10.3이다. baseline은 v1.0.1 엔진의 실제 출력이고 v1.1 값은 설계 알고리즘을 그대로 옮긴 scratch prototype의 측정이다. 청취 검증이 아니라 대리 지표(proxy)다.
+
+| # | 지표 | baseline (v1.0.1) | v1.1 측정값 |
+|---|---|---:|---:|
+| A1 | 2nd/7th share of sounding time | 6.3% (69.5/1110) | 1.1% (12.5/1110) |
+| A2 | 3rd/6th share | 72.5% (805/1110) | 78.9% (876/1110) |
+| A3 | leap ≥5 while lead steps | 70 | 23 |
+| A4 | all leaps ≥5 | 119 | 53 |
+| A5 | harmony follows lead direction | 18.8% (167/890) | 52.0% (463/890) |
+| A6 | pair: <3 pitch classes share | 81.0% (256/316) | 18.0% (57/316) |
+| A7 | pair: parallel P8/P5 between harmonies | 72.0% (85/118) | 6.0% (8/133) |
+| A9 | generated NCT 중 invariant 위반 | — | 0 / 148 |
+
+수용 기준은 §29.2다.
+
 ## 0.2 권위 우선순위
 
 충돌 시 다음 순서를 적용한다.
 
 1. `HARMONYMAKER_SPEC_v3.1.5.md`의 source, exact time, performer, lifecycle, lock, digest, failure honesty 및 canonical-domain hard invariant
-2. 이 문서의 WAG-specific 음악 결정, Activity/Anchor 실현, B1.5 local selector, LASI/LASC 및 pair-selection 조항
+2. 이 문서의 WAG-specific 음악 결정, Activity/Anchor 실현, phrase DP planner(§14), LASI/LASC 및 pair-selection 조항
 3. 이 문서와 함께 동결된 canonical JSON config
 4. 명시적으로 채택된 post-rc.7 handoff 결정
 5. v1.1 → v1 → original redesign report의 연구 설명
@@ -195,10 +227,13 @@ LEAD_SYLLABLE_COUPLED
 
 ## 3.1 v0에 포함
 
-- B1.5-style local source-chord selection;
+- phrase 단위 결정적 DP planning (§14);
 - Lead chord-tone과 Lead Source-NCT의 구분;
 - Source-chord-aware 3rd/6th preference;
-- legal continuation 및 low-motion fallback;
+- lead-parallel generated NCT (§11.5);
+- full 전용 colour-parallel NCT;
+- phrase-final soft refinement와 phrase 진입 soft continuity;
+- upper-primary / lower-conditioned 두 번째 성부 (§18);
 - direct Upper generation;
 - direct Lower generation;
 - performer hard/comfortable/preferred range authority;
@@ -216,14 +251,14 @@ LEAD_SYLLABLE_COUPLED
 
 | 기능 | v0 상태 |
 |---|---|
-| B3-N whole-phrase planning | deferred |
+| B3-N whole-phrase planning | phrase DP planning: v1.1 included (K-best bank 제외) |
 | B3-E expressive rerank | deferred |
-| generated passing/neighbor/anticipation/suspension NCT | deferred |
-| controlled vocal NCT vocabulary | deferred |
+| generated passing/neighbor/anticipation/suspension NCT | lead/colour-parallel passing·neighbour: v1.1 included; anticipation/suspension/escape: deferred |
+| controlled vocal NCT vocabulary | v1.1 limited (§11.5) |
 | stable non-resolving color extension family | deferred |
-| phrase-final/cadence special refinement | deferred |
+| phrase-final/cadence special refinement | v1.1 soft cost only |
 | automatic gesture branches | deferred |
-| generalized H2 joint search/refinement | deferred |
+| generalized H2 joint search/refinement | v1.1 conditioned lower only; joint search deferred |
 | learned runtime selection | prohibited |
 | unconstrained trio optimization | prohibited |
 
@@ -296,7 +331,7 @@ stage-specific Locks
 
 ## 5.1 AlgorithmVersionRegistry exact values
 
-Human-facing semantic version은 `1.0.0`이다. Persisted plan/result와 `AlgorithmVersionRegistry`가 저장하는 exact grammar value는 `grammar-v1.0.1`이다. 두 문자열을 혼용하지 않는다.
+Human-facing semantic version은 `1.1.0`이다. Persisted plan/result와 `AlgorithmVersionRegistry`가 저장하는 exact grammar value는 `grammar-v1.1.0`이다. 두 문자열을 혼용하지 않는다.
 
 | Registry field | Frozen value |
 |---|---|
@@ -308,14 +343,14 @@ Human-facing semantic version은 `1.0.0`이다. Persisted plan/result와 `Algori
 | `sourceLeadAtomizerVersion` | `source-lead-atomizer-v1` |
 | `presetProfileVersion` | `preset-profile-v2-b15-v0` |
 | `candidateProjectionVersion` | `candidate-projection-v1` |
-| `plannerVersion` | `planner-v2-wag1-v0-r1` |
-| `grammarVersion` | `grammar-v1.0.1` |
-| `activityPlannerVersion` | `activity-planner-v2-lead-coupled-v0-r1` |
-| `anchorPlannerVersion` | `anchor-planner-v2-b15-local-v0-r1` |
-| `solverVersion` | `solver-v2-b15-local-v0-r1` |
-| `assemblerVersion` | `assembler-v2-lasc-v0-r1` |
-| `validatorVersion` | `validator-v2-lasi-v0-r1` |
-| `metricsVersion` | `metrics-v2-lasi-v0-r1` |
+| `plannerVersion` | `planner-v3-wag1-1-r1` |
+| `grammarVersion` | `grammar-v1.1.0` |
+| `activityPlannerVersion` | `activity-planner-v3-reachability-r1` |
+| `anchorPlannerVersion` | `anchor-planner-v3-phrase-dp-r1` |
+| `solverVersion` | `solver-v3-phrase-dp-r1` |
+| `assemblerVersion` | `assembler-v3-conditioned-pair-r1` |
+| `validatorVersion` | `validator-v3-lasi-nct-r1` |
+| `metricsVersion` | `metrics-v3-lasi-nct-r1` |
 | `diagnosticRegistryVersion` | `diagnostic-registry-v3-wag1-v0` |
 | `accompanimentVersion` | `accompaniment-v1` |
 | `editMaterializerVersion` | `edit-materializer-v1` |
@@ -331,19 +366,19 @@ WAG v1이 소유하는 아래 stage config field는 하나의 frozen canonical p
 
 ```text
 WAG v1 config semantic digest
-= 5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482
+= 74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f
 ```
 
 | Registry field | Exact value |
 |---|---|
-| `plannerConfigDigest` | `5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482` |
-| `grammarConfigDigest` | `5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482` |
-| `activityPlannerConfigDigest` | `5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482` |
-| `anchorPlannerConfigDigest` | `5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482` |
-| `solverConfigDigest` | `5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482` |
-| `assemblerConfigDigest` | `5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482` |
-| `validatorConfigDigest` | `5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482` |
-| `metricConfigDigest` | `5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482` |
+| `plannerConfigDigest` | `74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f` |
+| `grammarConfigDigest` | `74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f` |
+| `activityPlannerConfigDigest` | `74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f` |
+| `anchorPlannerConfigDigest` | `74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f` |
+| `solverConfigDigest` | `74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f` |
+| `assemblerConfigDigest` | `74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f` |
+| `validatorConfigDigest` | `74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f` |
+| `metricConfigDigest` | `74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f` |
 
 이 shared binding은 각 stage가 서로 다른 숨은 WAG config를 갖지 못하게 하고, payload 변경 시 Intent부터 validator/metrics까지 보수적으로 stale 처리한다. Stage ownership 자체를 합치는 것은 아니다.
 
@@ -393,6 +428,8 @@ full diagnosticRegistryDigest = 0bdb9f5067cba55dad165d3679460a04f21e98b450a4624f
 
 Application startup과 CI는 final 99 entries로 full digest를 재계산하여 위 exact digest와 비교한다. 불일치는 `ALGORITHM_CONFIG_MISMATCH`로 block한다.
 
+v1.1은 registry를 변경하지 않는다(99 codes, digest 불변).
+
 ## 5.4 Schema와 기존 artifact
 
 - `SongSourceDocument.schemaVersion = 9`를 유지한다.
@@ -403,6 +440,15 @@ Application startup과 CI는 final 99 entries로 full digest를 재계산하여 
 - Source revision, OMR evidence, correction history, performer 및 assignment는 유효하면 그대로 보존한다.
 - Research-only route와 artifact는 production dependency graph에서 제거하거나 명확히 격리한다.
 
+v1.1(`grammar-v1.1.0`)의 migration 규칙(설계 문서 §8.3 요약):
+
+- reset 대상은 variant의 `intentPlan.grammarVersion`이 **알려진 superseded 값**(`grammar-v1.0.1`)일 때만이다. project import/load 시 integrity 검증 전에 그런 variant를 `empty`로 reset한다. 그 밖의 불일치(위조·손상 포함)는 reset하지 않고 기존처럼 integrity 실패로 남는다(조용한 수리 금지).
+- 보존: `source`, `chordTimelineState`, `sourceLeadAtomizationState`, `presetProfiles`, `performers`, `trackPlans`, `assignments`, `settings`, `locksByPreset`, `selectedPresetId`.
+- 폐기: reset된 variant의 plan, candidate, OutputEdit, EditedSnapshot, `activeArrangement`, `lastBlockedAttempt`, 기존 diagnostics.
+- reset된 variant는 diagnostic 하나를 가진다. code `ALGORITHM_CONFIG_MISMATCH`, severity `warning`, `details = { stage: "migration", reason: "WAG_AUTHORITY_SUPERSEDED", previousGrammarVersion, previousLifecycle, discardedCandidateCount, discardedOutputEditCount, discardedEditedSnapshotCount }`.
+- 보존된 lock이 v1.1에서 실현 불가능하면 재생성은 owning stage에서 정직하게 block된다. lock을 자동 삭제하지 않는다.
+- reset은 멱등이다. v1.0.1 artifact를 v1.1 의미로 변환하지 않는다.
+
 ## 5.5 v3.1.5에 대한 WAG-specific resolution
 
 이 문서는 authoritative product/domain invariant를 바꾸지 않고 다음 미결정 WAG slot을 채운다.
@@ -410,10 +456,10 @@ Application startup과 CI는 final 99 entries로 full digest를 재계산하여 
 1. `TWO_PART_PARALLEL`은 fixed-parallel interval이 아니라 B1.5형 Lead-coupled marginal grammar의 compatibility ID다.
 2. `UNISON`은 generated unison이 아니라 `trackRoles=[]`인 Lead-only sentinel로 사용한다.
 3. Activity attack cap은 Lead-coupled 한 track 10000 bp, 두 track 20000 bp를 허용하도록 profile v2에서 갱신한다.
-4. generated NCT, Pad, suspension, expressive branch와 B3 path planning은 v0 자동 생성에서 0개다.
+4. generated NCT는 §11.5 범위만, Pad·suspension·expressive branch는 0개다.
 5. top-3 diversity는 pitch K-best 또는 B3가 아니라 immutable voice-set siblings인 `Lead+H1`, `Lead+H2`, `Lead+Upper+Lower`로 충족한다. 존재하지 않는 sibling을 만들기 위해 marginal을 변형하지 않는다.
-6. Intent→Activity→Anchor→Solver ownership은 유지하며, Activity가 exact rest/note participation을 결정하기 위해 selector의 non-persistent feasibility preview를 실행할 수 있다.
-7. v3.1.5 §14.5의 generic `CORE_PHRASE_SOLVER_LIMITS`는 WAG v1 자동 경로에서 비활성이다. `maxPitchCandidatesPerAnchorPerTrack`, `beamWidth`, `kBestPerTexture`, `maxSubphraseAnchors`는 별도 hidden solver config가 아니며 후보를 truncate하지 않는다. WAG v1은 exact Source chord tone × hardRange octave의 유한 공간을 전부 열거하고 local rank를 적용한다. `beamWidth = 1`은 semantic 설명일 뿐 limit field가 아니다.
+6. Intent→Activity→Anchor→Solver ownership은 유지하며, Activity가 exact rest/note participation을 결정하기 위해 chord-tone 후보의 non-persistent forward reachability(§9.2)를 실행할 수 있다.
+7. v3.1.5 §14.5의 generic `CORE_PHRASE_SOLVER_LIMITS`는 WAG v1 자동 경로에서 비활성이다. `maxPitchCandidatesPerAnchorPerTrack`, `beamWidth`, `kBestPerTexture`, `maxSubphraseAnchors`는 별도 hidden solver config가 아니며 후보를 truncate하지 않는다. WAG v1.1은 exact candidate 격자 전체에 대한 phrase DP이며 truncation·beam·budget이 없다.
 
 # 6. PresetProfileRegistry v2
 
@@ -421,9 +467,11 @@ Application startup과 CI는 final 99 entries로 full digest를 재계산하여 
 
 | preset | max active voices | attack cap | preferred leap | hard leap | generated suspension | source color tone | octave | rhythm | max role changes/section | sustain pulses |
 |---|---:|---:|---:|---:|---|---|---|---:|---:|---:|
-| simple | 2 | 10000 | 4 | 7 | no | same-family에서 deprioritized | no | 0 | 0 | 2 |
+| simple | 2 | 10000 | 4 | 7 | no | 비용으로 deprioritized(§14.2) | no | 0 | 0 | 2 |
 | standard | 3 | 20000 | 5 | 9 | no | eligible | no | 0 | 1 | 4 |
 | full | 3 | 20000 | 7 | 12 | no | eligible | user-cap-dependent | 0 | 2 | 8 |
+
+v1.1에서 `preferredMaxLeapSemitones`는 leap 비용의 knee(초과 semitone당 +2, §14.3)이고, `allowColorTones=false`는 color-role chord tone에 대한 비용(§14.2)이다. `hardMaxLeapSemitones`는 계속 hard prune이다(§14.3). preset profile 값과 digest는 변경하지 않는다.
 
 정확한 profile registry projection은 다음이다.
 
@@ -436,7 +484,7 @@ presetProfileDigest = ae0fce2af71b10e7f387521b22fe737cb840f02881b95121761b295315
 
 `profiles`는 위 canonical order의 array로 해시한다. Record insertion order, display label 또는 UI sort를 해시 authority로 사용하지 않는다. Exact semantic payload는 companion canonical JSON과 동일해야 한다.
 
-`allowColorTones=false`는 Source chord의 explicit color tone을 삭제하거나 hard-illegal로 만들지 않는다. Simple에서는 같은 candidate family 안에서 non-color를 먼저 선택한다. 그러나 explicit chord-aware 3rd/6th family와 Source sus/omit/alter authority를 거슬러 generic root/fifth를 강제하지 않는다.
+`allowColorTones=false`는 Source chord의 explicit color tone을 삭제하거나 hard-illegal로 만들지 않는다. Simple에서는 color-role chord tone에 비용(§14.2)을 더해 non-color를 선호한다. 그러나 chord-aware 3rd/6th 관계와 Source sus/omit/alter authority를 거슬러 generic root/fifth를 강제하지 않는다.
 
 ## 6.1 Attack ratio 의미
 
@@ -477,7 +525,7 @@ Intent
 | stored ID | v0 normative meaning |
 |---|---|
 | `UNISON` | Lead-only sentinel. Generated unison event를 뜻하지 않음. `trackRoles=[]`, Activity는 generated rest. |
-| `TWO_PART_PARALLEL` | B1.5형 Lead-coupled, Source-chord-aware independent harmony. 이름의 `PARALLEL`은 fixed interval을 뜻하지 않으며, `TWO_PART`는 각 `Lead + one voice` marginal을 가리키는 compatibility ID다. 두 generated track이 있으면 같은 marginal grammar가 각 track에 독립 적용된다. |
+| `TWO_PART_PARALLEL` | B1.5형 Lead-coupled, Source-chord-aware independent harmony. 이름의 `PARALLEL`은 fixed interval을 뜻하지 않으며, `TWO_PART`는 각 `Lead + one voice` marginal을 가리키는 compatibility ID다. 두 track이 같은 phrase에 있으면 upper는 standalone, lower는 upper에 조건화된다(§18.1). |
 
 다음 ID는 자동 선택 금지다.
 
@@ -566,7 +614,7 @@ trackRoles = []
 
 ## 8.2 `previewMarginalRoleFeasibility`
 
-Intent stage는 exact note나 `ChordToneSpec`을 저장하지 않으면서 역할 선택을 위해 frozen pure selector의 baseline dry-run을 실행한다. 이 preview는 `IntentLock[]`까지만 읽으며, 뒤 단계 lock을 미리 import하지 않는다.
+Intent stage는 exact note나 `ChordToneSpec`을 저장하지 않으면서 역할 선택을 위해 standalone phrase planner preview(§14, IntentLock만)를 실행한다. 이 preview는 `IntentLock[]`까지만 읽으며, 뒤 단계 lock을 미리 import하지 않는다.
 
 각 candidate mapping에 대해 phrase performance order로 다음 tuple을 계산한다.
 
@@ -575,18 +623,19 @@ Intent stage는 exact note나 `ChordToneSpec`을 저장하지 않으면서 역�
 2. localRestDurationBp
 3. hardOnlyRangeDurationBp
 4. preferredMissDurationBp
-5. preferredLeapExcessSemitoneSum
-6. totalMotionSemitones
-7. roleChangeCount
-8. canonicalTrackRoleTuple
+5. standalonePlanCostSum
+6. roleChangeCount
+7. canonicalTrackRoleTuple
 ```
 
 낮은 tuple이 우선한다.
 
+- `standalonePlanCostSum`은 그 phrase에서 모든 (track, role) 쌍의 standalone run cost(§14.6) 합이다. preview는 pair conditioning(§14.4)을 쓰지 않고, entry y는 이전 phrase 승자 mapping의 같은 track preview 경로 마지막 음이다(§14.5).
 - `blockingDecisionCount > 0`인 mapping은 eligible하지 않다.
 - Duration projection은 exact Fraction에서 deterministic basis points로 변환한다.
 - display name, input array order, object insertion order는 tuple에 들어가지 않는다.
-- 한 track만 선택하는 Simple에서는 enabled assigned track × feasible role을 비교한다.
+- 한 track만 선택하는 경우(effective `maxHarmonyTracks = 1`: Simple, 또는 user cap이 1인 Standard/Full)에는 enabled assigned track × feasible role을 비교한다.
+- 한 track만 선택하고 enabled assigned track이 둘 이상이면 곡 전체에서 같은 track 하나만 role을 가진다(single-track 고정). 고정 track은 phrase performance order로 가장 앞선 phrase의 placement-role `IntentLock`이 지정한 track(같은 phrase에 여럿이면 canonical track ordinal이 가장 낮은 track)이고, 그런 lock이 없으면 `trackRoles`가 비어 있지 않은 첫 phrase의 승자 mapping track이다. 고정된 뒤의 모든 phrase는 그 track × feasible role만 비교한다. phrase마다 track이 바뀌면 어떤 one-harmony candidate도 모든 H1-required phrase에서 role을 갖지 못해 §23.2의 complete가 될 수 없기 때문이다. 고정 track이 아닌 track을 요구하는 placement-role lock은 그 phrase의 eligible mapping을 0개로 만들고 `TRACK_ROLE_CONFLICT`로 block한다.
 - Standard/Full에서 두 track을 선택하면 `{Upper, Lower}` bijection만 비교한다.
 - 이전 phrase role은 persisted previous PhraseIntent에서만 읽는다.
 - Preview가 계산한 pitch/tone/rest path는 persistent Intent 의미가 아니며 저장하지 않는다.
@@ -624,25 +673,33 @@ Source Lead rest, explicit N.C., phrase 밖은 baseline rest다. Section type에
 
 ## 9.2 Activity-owned feasibility pass
 
-Activity Planner는 `ActivityLock[]`을 적용한 뒤 각 baseline-eligible decision에 대해 frozen local selector를 **feasibility-only**로 재실행한다.
+Activity Planner는 `ActivityLock[]`을 적용한 뒤, 각 baseline-eligible decision의 rest 대 independent-note를 chord-tone 후보의 **forward reachability**로 결정한다. run 시작 이후 hard-leap 합법 경로로 도달 가능한 chord-tone pitch가 0개인 decision만 rest다.
+
+track t, phrase p마다 decision을 phrase performance order로 순차 평가한다.
 
 ```text
-hard-legal pitch exists
-→ VoiceActivityDirective = independent-note / independent-harmony
-
-hard-legal pitch does not exist
-AND no ActivityLock requires sounding activity
-→ VoiceActivityDirective = rest
-→ candidate reason `LOCAL_REST_HARD_IMPOSSIBILITY`
-
-hard-legal pitch does not exist
-AND ActivityLock requires sounding activity
-→ stage blocked
+R_prev = ∅ ; prevSounding = false
+for decision d in phrase p (performance order):          -- lock 검사 순서는 v1.0.1 planWagActivity와 동일
+  lock = activityLockFor(locks, p, t, d.range)            (상충 lock → STAGE_LOCK_SCOPE_INVALID, v1.0.1 그대로)
+  if lock and lock.state ∉ {"rest","independent-note"}   → STAGE_LOCK_SCOPE_INVALID(UNSUPPORTED_WAG_V1_ACTIVITY), block
+  if t has no role in p and lock?.state == "independent-note" → STAGE_LOCK_SCOPE_INVALID(INACTIVE_TRACK_SOUNDING), block
+  if t has role in p and chordEligible(d) and lock?.state != "rest":
+    C = chordToneCandidates(d, t)                         (§11.2·§13, NCT 제외)
+    R = prevSounding ? { c ∈ C : ∃ r ∈ R_prev, |midi(c) − midi(r)| ≤ hardMaxLeap } : C
+    if R == ∅:
+      if lock?.state == "independent-note"               → STAGE_LOCK_SCOPE_INVALID(stage=activity, reason=LOCK_INDUCED_NO_LEGAL_CANDIDATE, lockId), block
+      else                                                → rest + LocalRestDecisionEvidence, prevSounding=false
+    else                                                  → independent-note, R_prev=R, prevSounding=true
+  else                                                    → rest (evidence 없음), prevSounding=false
 ```
 
-이 pass는 exact pitch와 `ChordToneSpec`을 persistence하지 않는다. Activity가 소유하는 의미는 exact `rest` 대 `independent-note` participation뿐이다. 이를 통해 Anchor union에 가짜 rest directive를 추가하지 않는다.
+마지막 `else`는 v1.0.1과 같이 Lead rest, N.C., role 없음, rest lock을 모두 포함한다. v1.0.1에서 N.C. decision 위의 `independent-note` lock은 진단 없이 rest가 되며(lock은 consumed 처리), v1.1도 이 동작을 바꾸지 않는다(관찰된 기존 동작; 설계 문서 §12.1 R13).
 
-Activity feasibility preview는 **phrase/track별 canonical performance order로 순차 실행**한다. 첫 ordinary decision은 `previousSoundingPitch=undefined`, `continuityState=initial`이다. Preview가 note를 선택하면 그 non-persistent selected pitch를 다음 exact-adjacent decision의 `previousSoundingPitch`로 전달하고 `continuous`로 표시한다. Preview가 rest를 선택하면 previous pitch를 지우고 다음 sounding attempt를 `reentry`로 표시한다. Ordinary phrase boundary에서는 상태를 reset한다. §9.7의 valid exact boundary-sustain lock만 continuous 초기화를 허용한다. 이 carried path는 stage-local이며 Plan에 저장하지 않지만, 동일 effective input을 재실행하는 Anchor parity pass는 동일한 순차 상태 전이를 재현해야 한다.
+- `LocalRestDecisionEvidence`: `reason="LOCAL_REST_HARD_IMPOSSIBILITY"`, `continuityState` = d 직전 상태(`continuous`이면 hard-leap 도달 불가, 아니면 정적 불가능), `hardLegalCandidateCount=0`(의미: **도달 가능한** hard-legal 후보 수), `sourceToneSpellingExclusionCount` = 철자 불가 tone 수. 타입 변경 없음.
+- attack/release/reentry event 생성, span coalesce, metrics는 v1.0.1 코드 그대로.
+- phrase 경계에서 `R_prev`를 버린다(phrase 경계 hard leap 없음; soft entry 비용만, §14.5).
+- 정리: run의 모든 decision에서 `R`이 비어 있지 않으므로 run 마지막 decision의 `R` 원소에서 역추적한 chord-tone-only 경로가 반드시 존재한다. 따라서 Anchor/Solver DP는 lock이 없으면 항상 feasible이다(§9.5 parity의 근거).
+- 관찰: triad(인접 chord tone 간격 ≤ 5 semitone)와 hardMax ≥ 7이면 upper는 각 decision의 최고 후보, lower는 최저 후보끼리 항상 도달 가능하므로 reachability rest는 사실상 정적 불가능(range·placement)에서만 생긴다. 실제 dead end는 `Cno3no5` 같은 희소 chord에서만 재현된다(§27의 `hm-original-activity-hard-leap-dead-end-v0` 입력).
 
 ## 9.3 `VoiceActivitySpan`
 
@@ -663,18 +720,21 @@ Activity feasibility preview는 **phrase/track별 canonical performance order로
 
 ## 9.5 Activity–Anchor parity
 
-Anchor Planner는 `independent-note` decision마다 같은 effective input과 lock projection으로 selector를 다시 실행한다.
+Anchor Planner는 Activity가 확정한 `independent-note` decision의 최대 연속열(run)마다 같은 effective input과 lock projection으로 feasibility parity를 검사한다.
 
 ```text
-Activity = independent-note
-AND Anchor receives same effective inputs
-AND hard-legal candidate set is empty
-→ WAG_V1_ACTIVITY_ANCHOR_FEASIBILITY_PARITY_MISMATCH
+for each run R (Activity independent-note 최대 연속열):
+  if any decision in R is not chord-eligible or the track has no role in R's phrase
+      → WAG_V1_ACTIVITY_ANCHOR_FEASIBILITY_PARITY_MISMATCH (v1.0.1과 동일 조건)
+  feasibleUnlocked = DP over R without AnchorLocks has finite cost     (§9.2 정리상 항상 true)
+  feasibleLocked   = DP over R with AnchorLocks has finite cost
+  if !feasibleUnlocked → WAG_V1_ACTIVITY_ANCHOR_FEASIBILITY_PARITY_MISMATCH (구현 결함)
+  if  feasibleUnlocked && !feasibleLocked
+      → STAGE_LOCK_SCOPE_INVALID { stage: "anchor", reason: "LOCK_INDUCED_NO_LEGAL_CANDIDATE",
+                                   lockId: R 안의 첫 AnchorLock(position, 다음 lock id 사전순), trackPlanId, phraseId(location) }
 ```
 
-AnchorLock이 selected tone을 합법적으로 override하면 그 lock이 Anchor authority다. Activity와 Anchor의 input digest가 달라지는 정상 경로를 parity 오류로 오판하지 않는다.
-
-합법적인 `AnchorLock` 또는 `PitchLock` 때문에 downstream effective input이 달라지고, Activity가 `independent-note`로 확정한 decision의 hard-legal set이 0개가 되면 해당 lock을 소유한 stage가 `STAGE_LOCK_SCOPE_INVALID`로 block한다. Stable details에는 `reason=LOCK_INDUCED_NO_LEGAL_CANDIDATE`, stage, lock ID, phrase/track/position을 넣는다. Anchor/Solver는 rest를 만들거나 Activity span을 수정하지 않으며, input이 달라진 이 경로에 parity-mismatch code를 사용하지 않는다. Lock이 원인이 아닌 changed-input zero-set은 `GEN_NO_PITCH_CANDIDATE`와 result-level `GRAMMAR_BLOCKED`로 처리한다.
+AnchorLock 때문에 plan이 바뀌는 것(같은 run 다른 decision, 다음 phrase entry, 같은 phrase conditioned track)은 정상이다. parity 오류가 아니다.
 
 ## 9.6 Local rest와 continuity
 
@@ -690,6 +750,7 @@ AnchorLock이 selected tone을 합법적으로 override하면 그 lock이 Anchor
 v0는 canonical `PhraseRegion` boundary를 ordinary leap continuity의 release/reentry boundary로 본다. Exact user lock이 boundary sustain을 요구하는 경우만 continuity를 유지한다.
 
 - 새 pitch는 여전히 hardRange 안이어야 한다.
+- phrase 진입 soft continuity 비용(§14.5)은 hard leap가 아니다.
 - reentry register/distance는 soft diagnostic이다.
 - lock으로 continuous sustain이면 `hardMaxLeapSemitones`를 그대로 적용한다.
 
@@ -726,7 +787,7 @@ Decision boundary는 다음의 union이다.
 - phrase/section boundary;
 - exact lock boundary.
 
-v0 generated NCT boundary는 존재하지 않는다. 동시에 여러 boundary가 겹치면 trigger priority는 `LEAD_ATTACK → CANONICAL_CHORD_BOUNDARY → CANONICAL_PHRASE_BOUNDARY → CANONICAL_SECTION_BOUNDARY → STAGE_LOCK_BOUNDARY`다. Trigger는 trace/classification이며 다른 canonical boundary kind를 지우는 음악 authority가 아니다.
+generated NCT는 기존 decision 위에서만 생기며 새 boundary를 만들지 않는다. Solver decision grid는 Anchor decision grid와 같다(activity span 경계와 AnchorLock position을 포함한다). 동시에 여러 boundary가 겹치면 trigger priority는 `LEAD_ATTACK → CANONICAL_CHORD_BOUNDARY → CANONICAL_PHRASE_BOUNDARY → CANONICAL_SECTION_BOUNDARY → STAGE_LOCK_BOUNDARY`다. Trigger는 trace/classification이며 다른 canonical boundary kind를 지우는 음악 authority가 아니다.
 
 Ordering:
 
@@ -743,14 +804,13 @@ performanceMeasureIndex
 
 # 11. Source chord candidate vocabulary
 
-## 11.1 Candidate family
+## 11.1 Candidate kind
 
 ```ts
-type V0HarmonyCandidateFamily =
-  | "LEGAL_CONTINUATION"
-  | "LOW_MOTION_CHORD_TONE"
-  | "CHORD_AWARE_THIRD_SIXTH"
-  | "CONTEXTUAL_CHORD_TONE"
+type HarmonyCandidateKind =
+  | "CHORD_TONE"
+  | "LEAD_PARALLEL_NCT"
+  | "COLOUR_PARALLEL_NCT"
   | "REST";
 ```
 
@@ -758,7 +818,7 @@ type V0HarmonyCandidateFamily =
 
 ## 11.2 Candidate source
 
-Independent note candidate는 반드시 현재 `ParsedChord.tones`의 하나를 exact spelling으로 실현한다.
+Independent note candidate는 §11.5의 generated NCT를 제외하고 반드시 현재 `ParsedChord.tones`의 하나를 exact spelling으로 실현한다.
 
 ```text
 ParsedChord tone
@@ -766,10 +826,10 @@ ParsedChord tone
 → all octave realizations inside performer hardRange
 → strict Upper/Lower placement filter
 → hard leap/lock filter
-→ deterministic rank
+→ phrase DP (§14)
 ```
 
-Scale degree 또는 key-only diatonic note를 Source chord 밖에서 삽입하지 않는다.
+Scale degree 또는 key-only diatonic note를 Source chord 밖에서 삽입하지 않는다. 유일한 예외는 §11.5의 generated NCT다.
 
 ## 11.3 Tone spelling
 
@@ -806,7 +866,59 @@ targetAlter = [-2, -1, 0, 1, 2] 중
 - explicit add9/extension/color tone은 source chord tone이다.
 - slash bass는 accompaniment bass authority다. Slash bass pitch class가 `ParsedChord.tones`에도 존재하지 않는 한 vocal candidate를 추가하지 않는다.
 
-`allowColorTones=false`일 때 source color tone을 삭제하지 않는다. 다른 동등 후보보다 뒤로 보내는 `sourceColorPolicyOrdinal=1`을 사용한다. Source chord에서 유일하게 합법적인 candidate이거나 3rd/6th/continuation hierarchy가 우선하면 선택될 수 있다.
+`allowColorTones=false`일 때 source color tone을 삭제하지 않는다. color-role chord tone에 §14.2의 비용(`4 · w_d`)을 더한다. Source chord에서 유일하게 합법적인 candidate이거나 다른 비용 항(§14.2, §14.3)이 우선하면 선택될 수 있다.
+
+## 11.5 Generated NCT (v1.1)
+
+generated NCT는 기존 decision 위에서만 생성되며 새 boundary를 만들지 않는다(§10). 허용되는 NCT는 이 절의 두 종류뿐이다. `LEAD_PARALLEL_NCT`(모든 preset)와 `COLOUR_PARALLEL_NCT`(`full` 전용)이다. anticipation, suspension, escape tone은 생성하지 않는다.
+
+### 11.5.1 LEAD_PARALLEL_NCT
+
+decision d(lead pitch `L`, `ℓ = midi(L)`, chord `K`, performer `P`)에서 다음을 **모두** 만족할 때만 생성한다.
+
+1. lead pitch class가 `K`의 realized chord tone pitch class 어느 것과도 같지 않다(lead = Source-NCT, §12.3의 `LeadSourceNct` 판정과 같다).
+2. decision 길이 ≤ 1 primary pulse (`compareFractions(rangeDuration(d), primaryPulseAt(d.start)) <= 0`).
+3. d가 자기 run의 첫 decision도 마지막 decision도 아니다(run은 Activity가 확정한다, §14).
+4. 이 track·position에 `anchor-chord-tone` AnchorLock이 없다.
+5. preset의 `generatedNct.presetEnablement.<preset>.leadParallel === true` (세 preset 모두 true).
+
+생성 pitch: generic g ∈ {3, 6} 각각에 대해
+
+```text
+σ        = +1 (upper) | −1 (lower)
+t        = dia(L) + σ·(g − 1)             where dia(p) = p.octave·7 + stepOrdinal(p.step), C=0..B=6
+step     = STEPS[t mod 7] ; octave = floor(t / 7)
+alter    = keyAlter(key(d), step)         (§11.5.3)
+x        = { step, alter, octave }
+require  |midi(x) − ℓ| ∈ {3,4} (g=3) 또는 {8,9} (g=6)     -- 장·단 3/6도만, 증·감 제외, simple interval만
+require  midi(x) in P.hardRange
+require  pc(x) ∉ { pc(realized chord tones of K) }        -- chord tone이면 CHORD_TONE 후보로 이미 존재
+require  x.step ∉ { step of realized chord tones of K }   -- letter clash(cross-relation) 금지
+```
+
+strict placement는 σ로 자동 충족된다. 결과 후보 수 ≤ 2.
+
+### 11.5.2 COLOUR_PARALLEL_NCT (`full`만)
+
+§11.5.1과 같되 조건 1을 "lead pitch class가 chord tone이다"로, 조건 5를 `generatedNct.presetEnablement.<preset>.colourParallel === true`(`full`만)로 바꾸고, 추가로 **onset이 strong이 아니어야** 한다(§14.1의 `S_d = 0`). 같은 decision에서 §11.5.1과 §11.5.2는 상호배타다(lead가 chord tone인지로 갈림).
+
+### 11.5.3 Key-diatonic 철자
+
+```text
+key(d)   = source.sourceMeasures[occurrence(d).sourceMeasureId].key ?? source.defaultKey
+scale    = major: [0,2,4,5,7,9,11] ; minor: [0,2,3,5,7,8,10] (natural minor)
+for k in 0..6:
+  stepK  = STEPS[(stepOrdinal(key.tonic.step) + k) mod 7]
+  pcK    = mod12(NATURAL[key.tonic.step] + key.tonic.alter + scale[k])
+  alterK = 유일한 a ∈ {−2..2} with mod12(NATURAL[stepK] + a) = pcK   (없으면 그 key에서 NCT 생성 안 함)
+keyAlter(key, step) = alterK of the k with stepK = step
+```
+
+lead가 chromatic(key 밖)이어도 letter 진행 + key 철자로 구하고, semitone 조건(3/4, 8/9)에 맞지 않으면 버린다.
+
+### 11.5.4 NCT 연결
+
+NCT의 바로 앞·뒤 decision 후보는 `CHORD_TONE`이고, 각각과 **diatonic step**(`|Δmidi| ∈ {1,2}` 그리고 `|Δdia| = 1`)이어야 한다(§13 #6). 따라서 generated NCT는 같은 run 안에서 chord-tone 이웃 사이에서만 존재하고 NCT–NCT 인접은 없다.
 
 ---
 
@@ -826,6 +938,8 @@ simpleGenericClass = ((genericInterval - 1) mod 7) + 1
 `simpleGenericClass ∈ {3, 6}`이면 3rd/6th relation이다. Compound 10th/13th 등도 같은 class로 포함한다.
 
 ## 12.2 Chord-aware condition
+
+v1.1에서 chord-aware 3rd/6th는 family가 아니라 vertical 비용(§14.2) 결과다.
 
 `CHORD_AWARE_THIRD_SIXTH`가 되려면 동시에 다음을 만족해야 한다.
 
@@ -848,16 +962,19 @@ Source Lead NCT는 입력 오류가 아니다. Generated harmony가 Source chord
 
 Pitch candidate는 ranking 전에 다음 순서로 hard-prune한다.
 
-1. current EffectiveChord span이 `ok`인가;
-2. exact Source chord tone인가;
-3. Upper이면 `candidateMidi > leadMidi`, Lower이면 `candidateMidi < leadMidi`인가;
-4. performer hardRange 안인가;
-5. continuous previous sounding pitch가 있으면 leap가 `hardMaxLeapSemitones` 이하인가;
-6. applicable Intent/Activity/Anchor/Solver lock을 만족하는가;
-7. canonical spelling/ID projection이 유효한가;
-8. duplicate semantic candidate가 아닌가.
+1. chord span `status="ok"` (아니면 decision 자체가 비eligible)
+2. CHORD_TONE이면 exact Source chord tone; NCT면 §11.5 조건 전체
+3. strict placement
+4. performer hardRange
+5. 같은 run 안 연속 decision 사이 `|Δmidi| ≤ hardMaxLeapSemitones`
+6. NCT 연결: NCT의 바로 앞·뒤 decision 후보는 CHORD_TONE이고, 각각과 **diatonic step**(`|Δmidi| ∈ {1,2}` 그리고 `|Δdia| = 1`)
+7. stage lock
+8. canonical spelling 유효
+9. semantic 중복 제거
 
 Hard filter를 soft penalty로 바꾸지 않는다.
+
+phrase 경계·rest 뒤(reentry)에는 5와 6을 적용하지 않는다(6은 run 내부에서만 의미가 있고 §11.5.1 조건 3이 run 첫/끝 NCT를 이미 금지한다).
 
 ## 13.1 Hard leap
 
@@ -876,202 +993,210 @@ Tie 또는 same-pitch continuation의 leap는 0이다.
 
 ---
 
-# 14. Exact local selector
+# 14. Exact phrase planner
 
-모든 비교는 non-negative integer/tuple이며 lexicographic ascending이다. Floating point, negative reward, random tie-break을 금지한다.
+v1.1 planner는 한 track의 한 phrase 안 연속 run마다, 모든 decision의 후보 격자 위에서 정수 비용 합이 최소인 경로를 backward DP로 정확히 구한다. 동률은 후보 ordinal의 사전식 순서로 끊는다(total order). Floating point, negative reward, random tie-break, 학습 요소를 금지한다. 후보 truncation, beam, search budget은 없다.
 
-## 14.1 공통 파생값
+모든 비용 상수는 frozen WAG config의 `phrasePlanner`, `generatedNct`, `pairConditioning`에서 읽는다. 이 절의 표는 그 config 값이다. 모든 비용은 음이 아닌 정수이고, 합은 `Number.isSafeInteger`여야 한다(위반 시 throw = 구현 결함).
 
-### Range band
+용어:
 
-```text
-0 = preferredTessitura 안
-    또는 preferredTessitura가 없고 comfortableRange 안
-1 = comfortableRange 안이지만 preferredTessitura 밖
-2 = hardRange 안이지만 comfortableRange 밖
-```
+- **eligible decision**(track t): Lead atom pitch 존재, chord span `status="ok"`, Intent에서 t가 그 phrase의 role을 가짐.
+- **sounding decision**: Activity가 `independent-note`인 decision.
+- **run**: 같은 track, 같은 phrase에서 `previous.range.end == current.range.start`로 이어진 sounding decision의 최대 연속열. run은 phrase를 넘지 않는다.
+- run의 첫 decision은 `initial`(phrase 첫 sounding) 또는 `reentry`; 나머지는 `continuous`.
+- 한 phrase의 decision grid는 그 phrase의 모든 track에 공통이다. 따라서 두 track의 decision index가 1:1로 대응한다.
 
-### Preferred leap
-
-```text
-preferredLeapViolationOrdinal = motion > preferredMaxLeap ? 1 : 0
-preferredLeapExcessSemitones = max(0, motion - preferredMaxLeap)
-```
-
-### Lead proximity
+## 14.1 Decision weight
 
 ```text
-0 = abs(candidateMidi - leadMidi) >= 3
-1 = 2 semitones
-2 = 1 semitone
+D_d = 3  if dur(d) ≥ 2·pulse(d)
+      2  if dur(d) ≥ pulse(d)
+      1  otherwise                                   (exact Fraction 비교)
+S_d = 1  if offset(d.start) ∈ strongOnsets(meter)   else 0
+        strongOnsets: 4/4 → {0, 2}, 2/4 → {0}, 6/8 → {0, 3/2}   (quarter 단위 exact Fraction)
+w_d = D_d + S_d                                      (1..4)
 ```
 
-Unison은 strict placement hard filter에서 이미 제거된다.
+`pulse(d) = primaryPulseAt(prepared, d.range.start)` (4/4·2/4 → 1, 6/8 → 3/2; 그 외 meter는 기존대로 `UNSUPPORTED_BEAT_GROUPING`).
 
-### Role-directed register
+## 14.2 Node cost `N_d(x)`
+
+`v = |midi(x) − ℓ|`, `g(x) = (|dia(x) − dia(L)| mod 7) + 1` (generic interval class).
+
+| 항 | 조건 | 비용 |
+|---|---|---|
+| vertical | 항상 | `VERTICAL[v mod 12] · w_d`, `VERTICAL = [7, 13, 9, 0, 0, 5, 5, 5, 0, 0, 9, 13]` (index = P1/8ve, m2, M2, m3, M3, P4, TT, P5, m6, M6, m7, M7) |
+| distance | `v > 12` | `3 · w_d` |
+| distance | `10 ≤ v ≤ 12` | `2 · w_d` |
+| range | `x ∉ P.comfortableRange` | `3 · w_d` |
+| range | `x ∈ comfortable`, `P.preferredTessitura` 존재, `x ∉ preferred` | `1 · w_d` |
+| source colour policy | CHORD_TONE, `tone.role = "color"`, `allowColorTones = false` (simple) | `4 · w_d` |
+| NCT | LEAD_PARALLEL_NCT | `1` |
+| NCT | COLOUR_PARALLEL_NCT | `2 + w_d` |
+| phrase-final | d가 그 phrase에서 그 track의 마지막 sounding decision이고, `!(kind=CHORD_TONE ∧ g(x) ∈ {3,6})` | `4` |
+| pair (§14.4) | conditioned track만 | §14.4 |
+
+## 14.3 Transition cost `T_d(x → x')`
+
+같은 run의 d → d+1. `m = |midi(x') − midi(x)|`, `δ = ℓ_{d+1} − ℓ_d`.
+
+| 항 | 조건 | 비용 |
+|---|---|---|
+| hard leap | `m > hardMaxLeapSemitones` | infeasible (prune) |
+| NCT 연결 | §13 #6 위반 | infeasible |
+| base leap | 항상 | `LEAP[m]`, `LEAP = [0, 0, 0, 3, 4, 8, 11, 14, 18, 22, 27, 32, 38]` (index 0..12) |
+| preferred knee | 항상 | `2 · max(0, m − preferredMaxLeapSemitones)` |
+| step-lead leap | `1 ≤ \|δ\| ≤ 2` | `m ≥ 5 → 5`, `3 ≤ m ≤ 4 → 2`, else 0 |
+| oblique | `m = 0 ∧ δ ≠ 0` | `1` |
+| parallel perfect with lead | `m ≠ 0 ∧ δ ≠ 0 ∧ (\|x−ℓ_d\| mod 12) = (\|x'−ℓ_{d+1}\| mod 12) ∈ {0, 7}` | `6` |
+| phrase-final approach | d+1이 phrase-final decision(§14.2 정의) | `m ≥ 5 → 6`, `3 ≤ m ≤ 4 → 2`, else 0 |
+| pair (§14.4) | conditioned track만 | §14.4 |
+
+`hardMaxLeapSemitones ≤ 12`(full 12)이므로 `LEAP`은 0..12로 충분하다. 13 이상은 run 안에서 발생하지 않는다.
+
+## 14.4 Pair conditioning 항
+
+conditioned(lower-role) track의 run을 계획할 때, 같은 index decision에서 upper-role track이 sounding이고 그 경로 pitch가 `y_d`이면 다음을 더한다. upper가 rest인 decision에는 pair 항이 없다.
+
+| 항 | 위치 | 조건 | 비용 |
+|---|---|---|---|
+| same pitch class | node | `pc(x) = pc(y_d)` | `5 · w_d` |
+| spacing | node | `\|midi(x) − midi(y_d)\| > 19` | `3 · w_d` |
+| harmonic second | node | `\|midi(x) − midi(y_d)\| mod 12 ∈ {1, 11}` | `6 · w_d` |
+| parallel unison/octave | transition | `m ≠ 0 ∧ y_{d+1} ≠ y_d ∧ (\|x−y_d\| mod 12) = (\|x'−y_{d+1}\| mod 12) = 0` | `14` |
+| parallel fifth | transition | 같은 조건, 두 값 모두 `7` | `6` |
+
+hard 제약은 추가하지 않는다. 두 track은 strict placement로 lead 양쪽에 있으므로 unison collision이 불가능하다(`LocalSelectionConstraints.collisionPitches`는 v1.1에서 삭제).
+
+## 14.5 Phrase entry와 phrase-final
+
+### Entry cost `E(x)` (soft continuity)
+
+phrase p의 **첫 run**이 phrase 첫 decision에서 시작하고, 직전 decision(= 이전 phrase의 마지막 decision, `end == start`)이 같은 track에서 sounding이었으면, 그 pitch `y`에 대해
 
 ```text
-Upper: candidateMidi ascending
-Lower: -candidateMidi ascending
+e = |midi(x) − midi(y)|
+E(x) = e ≤ 12 ? LEAP[e] : LEAP[12] + 4·(e − 12)
 ```
 
-따라서 모든 상위 criterion이 같으면 Upper는 더 낮은 legal octave, Lower는 더 높은 legal octave를 선택한다.
+그 외(lead rest·N.C.·track rest가 사이에 있거나 이전 phrase에서 이 track이 role이 없음)는 `E = 0`. hard leap prune, preferred knee, step-lead surcharge는 entry에 적용하지 않는다. y는 stage별로 다르다. Intent preview는 이전 phrase의 승자 mapping preview 경로, Anchor는 Anchor 경로, Solver는 materialized 경로다.
 
-### Source color policy
+### Phrase-final과 phrase 경계
+
+- phrase-final: §14.2의 node 항(+4)과 §14.3의 approach 항(+2/+6). "3rd/6th chord tone, leap(≥5) 없이 도달"을 선호한다. hard가 아니다.
+- phrase 진입: 위 soft entry. phrase 경계의 hard leap는 v1.0.1과 같이 적용하지 않는다(§9.7의 "boundary sustain lock"은 현재 코드에 해당 lock kind가 없으므로 v1.1에서도 해당 없음).
+- 영향: Anchor/Solver에서 phrase p의 lock은 entry를 통해 p+1의 계획을 바꿀 수 있다. 이는 정상 divergence이며 parity 오류가 아니다(§9.5).
+
+## 14.6 DP recurrence와 tie-break
+
+### Run 단위 backward DP
+
+run의 decision을 `s..e`, 각 decision 후보 리스트를 ord 순으로 `C_s..C_e`라 한다.
 
 ```text
-0 = non-color tone 또는 allowColorTones=true
-1 = role=color이고 allowColorTones=false
+J_e(x)  = N_e(x)
+J_d(x)  = N_d(x) + min_{x' ∈ C_{d+1}, T_d(x→x') < ∞, J_{d+1}(x') < ∞} [ T_d(x→x') + J_{d+1}(x') ]
+          동률이면 ord(x')가 가장 작은 x' 를 next_d(x)로 기록
+          가능한 x'가 없으면 J_d(x) = ∞
+start   = argmin_{x ∈ C_s, J_s(x) < ∞} [ E(x) + J_s(x) ] ; 동률이면 ord 최소
+path    = start, next_s(start), next_{s+1}(...), ...
+runCost = E(start) + J_s(start)
 ```
 
-이 값은 family 바로 뒤에 놓여 같은 family 안에서 color를 강하게 deprioritize한다. Source tone을 candidate vocabulary에서 삭제하지 않는다.
-
-### Chord-tone canonical ordinal
-
-`ParsedChord.tones`를 다음 semantic tuple로 정렬한 0-based ordinal이다.
+### Phrase와 song 순서
 
 ```text
-degree
-→ alteration
-→ role ordinal: root, third, fifth, seventh, color, suspension
-→ origin ordinal: root, quality, extension, addition, alteration, suspension
+for phrase p in canonical phrase order:
+  tracks with role in p, ordered: upper-role track first, then lower-role track   (single-role phrase: 그 track만)
+  for track t in that order:
+    for run r of t in p (performance order):
+      condition = (t is lower-role and the upper-role track has a role in p) ? upperPath(p) : none
+      plan r with entry y (if first run and adjacency holds) and condition
 ```
 
-Parser의 원래 array order나 chord display symbol 문자열은 tie-break authority가 아니다.
+Intent preview에는 condition이 없다(standalone). Activity에는 비용이 없다.
 
-## 14.2 Lead가 Source chord tone일 때
+### Total order 증명 스케치
 
-Rank tuple:
+경로의 순서를 `(총비용, ord 수열의 사전식 순서)`로 정의한다. 비용은 Markov(인접 decision 쌍과 노드, 고정된 primary 선)이므로 backward DP의 최적부분구조가 성립하고, 같은 비용의 suffix 중 첫 원소 ord가 작은 쪽이 사전식으로 작다. 따라서 "동률이면 다음 ord 최소"를 매 단계 적용하면 전역적으로 (비용, 사전식) 최소 경로가 유일하게 선택된다. 후보 ord는 (kind, tone, pitch) 위의 total order이므로 결과는 입력 배열 순서·객체 삽입 순서와 무관하다.
+
+### Solver octave DP와 parity의 동일성
+
+Solver는 Anchor tone으로 각 decision 후보를 제한한 격자(§15.2)에서 같은 recurrence를 쓴다. 제한 격자의 후보는 원래 격자의 ord를 **그대로 유지**한다(재번호 금지). 그러면 Anchor의 최적 경로 P*는 제한 격자에 포함되고, 제한 격자의 최솟값은 P*의 비용과 같으며, (비용, 사전식) 최소도 P*이다. 따라서 PitchLock이 없으면 Solver 경로 = Anchor 경로가 정리로 보장되고, 다르면 구현 결함이다.
+
+## 14.7 후보 ordinal (tie-break용 total order)
+
+decision 안 후보를 다음 key로 오름차순 정렬하고 0-based index를 `ord`로 쓴다.
 
 ```text
-1. thirdOrSixthFamilyOrdinal
-   0 = CHORD_AWARE_THIRD_SIXTH
-   1 = CONTEXTUAL_CHORD_TONE
-2. sourceColorPolicyOrdinal
-3. rangeBandOrdinal
-4. preferredLeapViolationOrdinal
-5. preferredLeapExcessSemitones
-6. leadProximityOrdinal
-7. motionSemitones
-8. chordToneCanonicalOrdinal
-9. roleDirectedRegisterOrdinal
-10. canonicalPitchTuple
+1. kindOrdinal         CHORD_TONE=0, LEAD_PARALLEL_NCT=1, COLOUR_PARALLEL_NCT=2
+2. leadDistance        |midi(x) − ℓ|
+3. chordToneOrdinal    chordToneCanonicalOrdinal (NCT는 0)
+4. midi
+5. stepOrdinal (C=0..B=6)
+6. alter
+7. octave
 ```
 
-첫 decision 또는 reentry에서 previous pitch가 없으면 motion과 preferred leap 값은 0이다.
-
-## 14.3 Lead가 Source-NCT일 때
-
-Family classification:
-
-```text
-LEGAL_CONTINUATION:
-  previous sounding pitch와 same sounding pitch
-  AND 그 pitch가 current Source chord tone
-
-LOW_MOTION_CHORD_TONE:
-  motion <= 2 semitones
-  AND LEGAL_CONTINUATION이 아님
-
-CHORD_AWARE_THIRD_SIXTH:
-  current Lead와 generic 3rd/6th
-  AND 위 두 family가 아님
-
-CONTEXTUAL_CHORD_TONE:
-  나머지 Source chord tone
-```
-
-Rank tuple:
-
-```text
-1. legalContinuationOrdinal
-   0 = LEGAL_CONTINUATION
-   1 = other
-2. lowMotionOrdinal
-   0 = LEGAL_CONTINUATION 또는 LOW_MOTION_CHORD_TONE
-   1 = other
-3. thirdOrSixthFamilyOrdinal
-4. sourceColorPolicyOrdinal
-5. rangeBandOrdinal
-6. preferredLeapViolationOrdinal
-7. preferredLeapExcessSemitones
-8. leadProximityOrdinal
-9. motionSemitones
-10. chordToneCanonicalOrdinal
-11. roleDirectedRegisterOrdinal
-12. canonicalPitchTuple
-```
-
-이 순서는 Lead-NCT에서 legal continuation/low motion이 generic 3rd/6th보다 먼저 이길 수 있게 한다.
-
-## 14.4 Final tie-break
-
-`canonicalPitchTuple`:
-
-```text
-midi
-→ step ordinal C,D,E,F,G,A,B
-→ alteration integer
-→ octave
-```
-
-두 candidate가 모든 tuple에서 같으면 semantic duplicate다. 하나만 남긴다.
-
-## 14.5 Rest
-
-```text
-hardLegalPitchCandidates.length > 0
-→ best ranked pitch를 반드시 선택
-
-hardLegalPitchCandidates.length = 0
-AND local fallback allowed
-→ REST
-
-hardLegalPitchCandidates.length = 0
-AND sounding note required by current-stage lock
-→ blocking
-```
-
-Rest에 aesthetic cost를 주어 legal pitch보다 먼저 선택하게 하지 않는다.
+(kind, tone, pitch)가 다르면 key가 다르므로 total order다. 같은 pitch를 두 source tone이 만드는 경우(예: degree 2와 9)는 두 후보가 남고 tone ordinal로 순서가 정해진다. Solver의 tone 제한(§15.2)도 tone 단위다. `chordToneCanonicalOrdinal`은 `ParsedChord.tones`를 `degree → alteration → role ordinal(root, third, fifth, seventh, color, suspension) → origin ordinal(root, quality, extension, addition, alteration, suspension)`로 정렬·중복 제거한 0-based index다. Parser의 원래 array order나 chord display symbol 문자열은 tie-break authority가 아니다.
 
 # 15. Anchor와 Solver ownership
 
 ## 15.1 Anchor Planner
 
-Anchor Planner가 B1.5 local selector의 semantic tone choice를 소유한다. `Activity = independent-note`인 exact decision에서만 directive를 만든다.
+Anchor Planner가 phrase DP(§14)가 만든 semantic tone/NCT choice를 소유한다. `Activity = independent-note`인 exact decision에서만 directive를 만든다.
 
 1. current AnchorLock을 적용한다.
-2. full spelled-pitch candidate를 exact Source chord tones에서 enumerates한다.
-3. lock이 없으면 frozen selector winner를 계산한다.
-4. winner의 `ChordToneSpec`을 `HarmonyAnchorDirective.kind="chord-tone".selectedTone`에 저장한다.
-5. exact winner pitch와 rank tuple은 optional non-semantic `LocalHarmonyDecisionTrace`에 기록할 수 있다.
-6. generated NCT plan을 만들지 않는다.
+2. full spelled-pitch candidate를 exact Source chord tones와 eligible generated NCT(§11.5)에서 enumerates한다.
+3. 그 격자에서 phrase DP(§14.6)로 최소 비용 경로를 계산한다.
+4. 경로의 chord-tone 노드의 `ChordToneSpec`을 `HarmonyAnchorDirective.kind="chord-tone".selectedTone`에 저장한다.
+5. NCT 노드는 `planned-nct` directive + `NonChordTonePlan`으로 저장한다(값 규칙은 아래 표).
+6. exact 경로 pitch와 `candidateKind`/`nodeCost`/`incomingTransitionCost`는 optional non-semantic `LocalHarmonyDecisionTrace`에 기록할 수 있다.
+7. `PhraseAnchorPlan.nctPlans`는 그 phrase의 NCT plan들이다(정렬은 digest projection이 담당한다).
 
-```text
-phraseAnchorPlan.nctPlans = []
-planned-nct directive count = 0
-rest Activity decision → anchor directive count = 0
-```
+NCT 노드의 directive는 `{ kind: "planned-nct", id, trackPlanId, position, contextChordSpanId, nctPlanId }`다. `NonChordTonePlan`의 passing/neighbor 멤버는 `vocabulary: "lead-parallel" | "colour-parallel"`, `pitchClass: SpelledPitchClass`(Anchor가 소유하는 semantic tone), `leadIntervalClass: 3 | 6`(Lead에 대한 simple generic interval)을 필수로 가진다. anticipation과 suspension 멤버는 변경하지 않으며 v1.1은 생성하지 않는다. NCT plan 값 규칙:
+
+| 필드 | 값 |
+|---|---|
+| `id` | `nctPlanId(preset, phraseOrdinal, trackOrdinal, position, kind)` (기존 id 함수) |
+| `position` | NCT decision start |
+| `contextChordSpanId` | NCT decision의 chord span |
+| `targetChordSpanId` | resolution decision의 chord span |
+| `preparationDirectiveId` / `resolutionDirectiveId` | 바로 앞 / 바로 뒤 decision의 chord-tone directive |
+| `resolutionDeadline` | resolution decision start |
+| `kind` | `sign(x − x_prev) == sign(x_next − x)` 이면 `passing`, 아니면 `neighbor` |
+| `direction` | `x > x_prev ? "up" : "down"` |
+| `vocabulary` | `lead-parallel` (§11.5.1) / `colour-parallel` (§11.5.2) |
+| `pitchClass` | NCT pitch의 `{ step, alter }` |
+| `leadIntervalClass` | g |
+
+Anchor는 octave를 저장하지 않는다. NCT는 `pitchClass`와 `leadIntervalClass`로 semantic tone이 완전히 정해진다(simple interval, placement 방향이 octave를 유일하게 결정한다).
 
 `anchor-chord-tone` lock은 exact current chord span의 legal `ChordToneSpec`만 선택할 수 있다. Deferred `anchor-planned-nct` 또는 automatic lead-derived behavior를 요구하면 v0 contract로 조용히 치환하지 않고 existing `STAGE_LOCK_SCOPE_INVALID` 또는 `GRAMMAR_BLOCKED`로 block하고 stable reason detail을 기록한다.
 
 ## 15.2 Solver
 
-v0 Phrase Solver는 B3/beam/whole-phrase optimizer가 아니다. v3.1.5의 generic `PhraseSolverLimits` type과 `CORE_PHRASE_SOLVER_LIMITS` constant는 schema/history compatibility를 위해 남을 수 있지만, 네 값은 이 WAG 자동 경로의 active config authority가 아니며 어느 WAG-owned digest에도 별도 hidden payload로 들어가지 않는다. Candidate space는 exact Source chord tones × performer hardRange octave를 전부 열거하므로 유한하며, cap/truncation/search-budget sibling을 만들지 않는다. `GEN_ANCHOR_LIMIT_EXCEEDED`와 `GEN_SEARCH_BUDGET_EXHAUSTED`는 registry compatibility를 위해 남지만 automatic WAG v1 path가 emit하면 안 된다.
+Solver(`solveWagLocally`)는 다음 순서로 동작한다.
 
-```text
-performance-order local replay
-beamWidth = 1 semantic equivalent
-future lookahead = none
-```
+1. decision grid = Anchor decision grid. activity span 경계와 AnchorLock position을 모두 포함한다(§10).
+2. **재유도 parity**: §15.1의 Anchor 계획을 같은 입력(Activity, AnchorLock, PitchLock 없이)으로 다시 계산한다. 모든 sounding decision에서 재유도 노드와 persisted directive가 정확히 같아야 한다.
+   - chord-tone directive ↔ CHORD_TONE 노드, `toneEqual(selectedTone, node.tone)`, `chordSpanId` 일치
+   - planned-nct directive ↔ NCT 노드, plan의 `vocabulary`, `pitchClass`, `leadIntervalClass`, `kind`, `direction`, prep/resolution directive 위치 일치
+   - 다르면 `WAG_V1_ANCHOR_SOLVER_SELECTION_PARITY_MISMATCH` (`details.reason = "ANCHOR_REDERIVATION_MISMATCH"`)
+   - sounding decision에 directive가 없거나 rest decision에 directive가 있으면 같은 code (`reason = "ANCHOR_DIRECTIVE_MISSING"` / `"ANCHOR_ON_REST"`)
+3. **octave 격자**: decision마다 후보를 directive로 제한한다(chord-tone: 같은 tone의 모든 octave 후보; planned-nct: 유일한 NCT pitch). ord는 원래 값 유지.
+4. PitchLock(같은 phrase·track·decision start): locked pitch가 제한 후보 중 하나여야 한다. 아니면 `STAGE_LOCK_SCOPE_INVALID { stage: "solver", lockId, reason: "LOCK_INDUCED_NO_LEGAL_CANDIDATE" }` (v1.0.1과 같은 reason). 맞으면 그 decision 후보를 그 pitch 하나로 제한.
+5. DP(§14.6) — conditioned track은 같은 phrase upper-role track의 **Solver materialized 경로**를 y로, entry는 같은 track 이전 phrase의 materialized 마지막 음.
+6. 제한 격자가 PitchLock 없이 infeasible → `WAG_V1_ANCHOR_SOLVER_SELECTION_PARITY_MISMATCH(reason="ANCHOR_TONE_NOT_REALIZABLE")`. PitchLock이 있을 때만 infeasible → `STAGE_LOCK_SCOPE_INVALID(LOCK_INDUCED_NO_LEGAL_CANDIDATE, lockId=run 안 첫 PitchLock)`.
+7. variant에 PitchLock이 하나도 없으면, 모든 track의 Solver 경로 pitch 수열 == 재유도 Anchor 경로 pitch 수열이어야 한다(§14.6 정리). 다르면 `WAG_V1_ANCHOR_SOLVER_SELECTION_PARITY_MISMATCH(reason="OCTAVE_PATH_DIVERGENCE")`.
+8. event 생성: v1.0.1과 같되 NCT note는 `source: "planned-nct"`, `originDirectiveId` = planned-nct directive id. 모든 note(NCT 포함)에 `RealizedHarmonyAnchor` 정확히 1개. `withTies`는 그대로(NCT는 인접 음과 pitch가 다르므로 tie 불가).
+9. `realizedPitchByAnchorLockId`, `findPitchAnchorConflicts`, unconsumed PitchLock 처리는 그대로.
+10. `WagLocalSolverOutput.generatedNctPlanCount`는 실제 NCT plan 수다.
 
-Lock이 없으면 Solver는 같은 pure selector를 다시 실행한다.
+PitchLock은 tone을 바꿀 수 없다. 같은 run의 다른 decision octave, 다음 phrase entry, 같은 phrase conditioned track의 octave는 바뀔 수 있다(tone은 Anchor가 고정). v1.0.1에서도 PitchLock 이후 decision의 octave는 `previous` 변화로 바뀔 수 있었다.
 
-- selected `ChordToneSpec`이 Anchor directive와 exact equal해야 한다.
-- exact selected spelled pitch/octave를 materialize한다.
-- mismatch는 `WAG_V1_ANCHOR_SOLVER_SELECTION_PARITY_MISMATCH` blocking이다.
-- Solver가 더 좋아 보이는 다른 tone으로 Anchor를 바꾸지 않는다.
-- Solver가 Activity span을 새로 만들거나 줄이지 않는다.
+`GEN_ANCHOR_LIMIT_EXCEEDED`와 `GEN_SEARCH_BUDGET_EXHAUSTED`는 계속 emit 금지다(후보 truncation, beam, search budget은 없다).
 
 ## 15.3 SolverLock
 
@@ -1084,7 +1209,7 @@ Exact `PitchLock`은 다음을 모두 만족할 때만 octave/materialization au
 - continuous hard leap를 지킨다.
 - same phrase/track/position scope다.
 
-PitchLock은 Anchor tone을 re-tone하거나 뒤 decision의 path를 조용히 재설계할 수 없다. 불일치하면 기존 `STAGE_LOCK_SCOPE_INVALID`로 block한다. `findPitchAnchorConflicts()` 같은 compatibility helper에 전달하는 `realizedPitchByAnchorLockId`는 valid PitchLock을 적용한 **최종 post-PitchLock pitch**로 채운다. 적용 전 selector pitch를 넣어 valid octave override를 conflict로 오판하지 않는다.
+PitchLock은 Anchor tone을 re-tone할 수 없다. 같은 run의 octave와 다음 phrase entry, 같은 phrase conditioned track의 octave는 DP 결과로 바뀔 수 있다. 불일치하면 기존 `STAGE_LOCK_SCOPE_INVALID`로 block한다. `findPitchAnchorConflicts()` 같은 compatibility helper에 전달하는 `realizedPitchByAnchorLockId`는 valid PitchLock을 적용한 **최종 post-PitchLock pitch**로 채운다. 적용 전 planner 경로 pitch를 넣어 valid octave override를 conflict로 오판하지 않는다.
 
 ## 15.4 Replay 목적
 
@@ -1100,6 +1225,7 @@ Anchor에는 semantic tone authority를, Solver에는 actual octave pitch materi
 - legal하지 않으면 새 Source chord tone으로 바꿀 수 있다.
 - hard leap, range 및 placement를 그대로 적용한다.
 - 새 lyric/syllable을 만들지 않는다.
+- split된 held decision 위에서도 §11.5 조건을 만족하면 NCT가 가능하다.
 
 ## 16.2 Event/lyric materialization
 
@@ -1146,7 +1272,12 @@ Canonical trigger는 pitch change를 허용할 뿐 강제하지 않는다.
 
 ## 17.4 Two-singer assignment
 
-두 generated track이 선택되면 exact role mapping은 하나의 Upper와 하나의 Lower다. 각 line을 Lead와 독립 생성한 후에만 pair를 만든다.
+두 generated track이 선택되면 exact role mapping은 하나의 Upper와 하나의 Lower다. 조건화 순서는 phrase마다 `upper` role track이 primary, `lower` role track이 conditioned다(§18.1).
+
+- 측정(standard, pair 2구성 × 5곡): upper-primary — doubled(<3 pitch class) 18.0%, harmony 간 평행 P8/P5 6.0%, conditioned 선 3/6 57.2%. 품질키 primary(rest·hardOnly·planCost 최소; 이 코퍼스에서는 대부분 lower가 이김) — doubled 22.9%(목표 초과), 평행 P8/P5 4.2%, conditioned 선 3/6 50.0%.
+- 음악적 판단(청취 미검증): upper harmony는 melody 위 바깥 성부로 가장 잘 들리며, lower가 triad를 아래에서 완성하는 배치가 worship trio의 일반적 voicing이다.
+- 영속 필드가 필요 없다. role은 Intent plan에 이미 있고 Anchor·Solver·validator가 같은 규칙으로 재현한다.
+- role이 phrase마다 바뀌면(standard cap 1, full cap 2) 조건화 방향도 phrase마다 바뀐다. 각 track의 entry continuity는 자기 이전 phrase 선을 쓴다.
 
 ---
 
@@ -1154,7 +1285,7 @@ Canonical trigger는 pitch change를 허용할 뿐 강제하지 않는다.
 
 ## 18.1 Marginal generation
 
-선택된 role mapping에 대해 각 track을 다른 generated track을 보지 않고 생성한다.
+두 track이 같은 phrase에 있으면 upper-role track은 다른 track을 보지 않고, lower-role track은 upper-role track의 확정 선을 비용 입력으로만 보고 생성한다(§14.4). 각 track은 variant당 하나의 선만 가진다.
 
 ```text
 Lead + Upper → Upper marginal candidate
@@ -1197,8 +1328,8 @@ Pair hard gate:
 5. overlap 구간에서 `Upper > Lead > Lower`;
 6. performer double booking 없음;
 7. dropout equivalence pass;
-8. peer-dependent NCT/meaning 없음;
-9. pair overlap >= 1 primary pulse;
+8. peer-dependent NCT provenance 없음 (NCT는 자기 track chord-tone 이웃에만 의존);
+9. pair overlap >= 1 primary pulse: Upper·Lead·Lower가 모두 sounding인 decision d마다 `dur(d) / primaryPulseAt(d.start)`를 exact Fraction으로 더한 합이 1 이상 (meter가 바뀌어도 각 decision 자기 위치의 pulse, §14.1; 첫 phrase의 pulse를 쓰지 않는다);
 10. three-distinct-pitch decision >= 2.
 
 Pair가 실패해도 marginal을 수정하거나 재생성하지 않는다.
@@ -1214,6 +1345,8 @@ missing chord member supplied by H2 → weak H2 accepted
 ```
 
 Full stack의 chord richness는 pair diagnostic/soft value일 뿐 marginal admission ticket이 아니다.
+
+lower-conditioned 선도 §24.2를 단독 통과해야 한다. 조건화는 marginal admission ticket이 아니다.
 
 ## 18.5 Optional H2
 
@@ -1286,7 +1419,7 @@ Standard와 Full이 같은 music을 생성할 수 있다. Preset 차이를 만�
 11. candidate content digest
 ```
 
-H1 label은 이 결과에서 파생한다.
+H1 label은 이 결과에서 파생한다. H1 label은 §18.1 조건화 순서와 독립이다.
 
 ---
 
@@ -1310,7 +1443,7 @@ Assembler는 phrase candidate의 pitch, Activity, Anchor 또는 role을 수정�
 - first/last pitch by track;
 - ending activity;
 - placement role;
-- unresolved NCT IDs = `[]`;
+- unresolved NCT IDs = `[]` (NCT는 같은 run 안에서 해결된다);
 - recent texture ID는 compatibility trace이며 음악 선택 authority가 아니다.
 
 추가 hidden cache를 금지한다.
@@ -1344,13 +1477,13 @@ preset ordinal
 Lead-only exact key:
 
 ```text
-wag1-local-v1|tx=0
+wag1-phrase-v1|tx=0
 ```
 
 Generated-harmony candidate exact format:
 
 ```text
-wag1-local-v1|tx=<textureOrdinal>|d=<decisionOrdinal>,tr=<trackOrdinal>,a=<activityTransitionOrdinal>,dir=<directiveOrdinal>,m=<midi>,s=<stepOrdinal>,x=<alter>,o=<octave>|...
+wag1-phrase-v1|tx=<textureOrdinal>|d=<decisionOrdinal>,tr=<trackOrdinal>,a=<activityTransitionOrdinal>,dir=<directiveOrdinal>,m=<midi>,s=<stepOrdinal>,x=<alter>,o=<octave>|...
 ```
 
 - `textureOrdinal`은 zero-based canonical texture order다: `UNISON=0`, `UNISON_TO_SPLIT=1`, `TWO_PART_PARALLEL=2`, `ACCENT_BLOCK=3`, `SUSTAINED_PAD=4`, `SUSPENSION_RELEASE=5`. v0 automatic generated harmony는 `tx=2`다.
@@ -1374,7 +1507,7 @@ source = "anchor"
 originDirectiveId = selected chord-tone Anchor directive ID
 ```
 
-`source="planned-nct"`는 v0 자동 output에 나타나면 안 된다.
+`source="planned-nct"`는 §11.5 invariant를 만족할 때만 나타난다.
 
 각 event는 다음으로 추적 가능해야 한다.
 
@@ -1406,10 +1539,11 @@ interface LocalHarmonyDecisionTrace {
     | "CANONICAL_SECTION_BOUNDARY"
     | "STAGE_LOCK_BOUNDARY";
   readonly leadIsSourceChordTone: boolean;
-  readonly candidateFamily: V0HarmonyCandidateFamily;
+  readonly candidateKind: HarmonyCandidateKind;
   readonly selectedTone: ChordToneSpec | null;
   readonly selectedPitch: SpelledPitch | null;
-  readonly rankTuple: readonly number[];
+  readonly nodeCost: number;
+  readonly incomingTransitionCost: number;
   readonly rejectionReasonCodes: readonly string[];
 }
 ```
@@ -1431,9 +1565,9 @@ Trace text, candidate siblings 및 rejection listing은 musical content digest�
 WAG config:
 
 ```text
-path = src/grammar/worship-arrangement-grammar-v1.0.1.canonical.json
-semantic digest = 5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482
-pretty-file sha256 = 676780f8ceacda6d88c5724156f84f95fb5b337b4d13d16342f5342cb617330d
+path = src/grammar/worship-arrangement-grammar-v1.1.0.canonical.json
+semantic digest = 74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f
+pretty-file sha256 = ab5172d5d1e202fbd373bc68e75df2e4382b27fafcceb10aaa471528a4120b31
 ```
 
 Preset profile registry:
@@ -1464,7 +1598,7 @@ Application startup에서 project `semanticDigest()`와 동일한 canonical code
 
 최소 다음이 applicable stage digest에 포함된다.
 
-- grammar ID와 `grammar-v1.0.1` registry version;
+- grammar ID와 `grammar-v1.1.0` registry version;
 - exact WAG config digest;
 - preset profile version/digest;
 - full diagnostic registry version/digest;
@@ -1475,7 +1609,7 @@ Application startup에서 project `semanticDigest()`와 동일한 canonical code
 - track/assignment canonical ordinals;
 - selected trackRoles;
 - Activity spans/attacks;
-- Anchor selected tones;
+- Anchor selected tones 및 NonChordTonePlan;
 - stage locks;
 - solver/assembler/validator/metrics versions/config digests.
 
@@ -1494,7 +1628,7 @@ Application startup에서 project `semanticDigest()`와 동일한 canonical code
 
 ## 22.4 Shared WAG config binding
 
-다음 WAG-owned fields는 모두 `5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482`다.
+다음 WAG-owned fields는 모두 `74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f`다.
 
 ```text
 plannerConfigDigest
@@ -1624,16 +1758,52 @@ Generated event ID, candidate ID 및 candidate content digest는 각 sibling의 
 - hardRange;
 - strict placement;
 - continuous hard leap;
-- exact Source chord tone respect;
+- exact Source chord tone respect (`source="anchor"` note);
 - no3/sus/omission/alteration respect;
 - Activity state;
 - Anchor selected tone;
 - lyric onset/continuation;
-- no generated NCT;
+- generated NCT는 §24.2.1의 13개 조건 전부를 만족한다;
 - lock;
 - perceptibility;
 - structural required coverage;
 - no peer-dependent provenance.
+
+### 24.2.1 Generated NCT invariant
+
+각 generated note의 `source`별 검사는 다음과 같다. range, crossing, N.C., lyric, tie, hard leap, realized anchor, atom timing, perceptibility, PitchLock 검사는 모든 note에 그대로 적용한다.
+
+```text
+source == "anchor":
+    directive = directiveById[originDirectiveId] 가 chord-tone, 같은 track/position, chordSpanId == span(event)  (아니면 WAG_V1_ANCHOR_SOLVER_SELECTION_PARITY_MISMATCH, 기존)
+    pitch class == realizeTone(span.root, selectedTone)                                                    (아니면 GENERATED_CHORD_ROLE_CONFLICT / SOURCE_TONE_ILLEGAL, 기존)
+source == "planned-nct":
+    generatedNctInvariant(...) 위반마다 GENERATED_ILLEGAL_NCT { reason, candidateId, trackPlanId } (range = event.range)
+그 외 source:
+    GENERATED_ILLEGAL_NCT / NON_ANCHOR_AUTOMATIC_SOURCE (기존)
+```
+
+`generatedNctInvariant`는 planner를 import하지 않는 독립 구현이다. 입력: event, 같은 track의 시간순 이전·다음 event, anchor plan, effective chord timeline, atomization, source(key, meter), preset id, anchor locks, phrase. 검사와 reason:
+
+| # | 조건 | reason |
+|---|---|---|
+| 1 | directive가 planned-nct이고 같은 track, `position == event.start`, `contextChordSpanId == span(event).id`; `nctPlans`에 `nctPlanId` 존재, plan.position == event.start | `NCT_DIRECTIVE_MISMATCH` |
+| 2 | plan.kind ∈ {passing, neighbor}, `vocabulary` 존재 | `NCT_PLAN_SHAPE` |
+| 3 | `colour-parallel`이면 preset == full | `NCT_VOCABULARY_DISABLED` |
+| 4 | lead-parallel: lead pc ∉ chord pc / colour-parallel: lead pc ∈ chord pc | `NCT_LEAD_CONDITION` |
+| 5 | colour-parallel: onset이 strong이 아님(§14.1) | `NCT_STRONG_ONSET` |
+| 6 | `rangeDuration(event) ≤ primaryPulse(event.start)` | `NCT_TOO_LONG` |
+| 7 | event pc ∉ chord tone pc | `NCT_IS_SOURCE_CHORD_TONE` |
+| 8 | event.pitch.step ∉ chord tone steps | `NCT_LETTER_CLASH` |
+| 9 | event.pitch.alter == keyAlter(key, step); generic interval to lead == plan.leadIntervalClass ∈ {3,6}, simple, semitone ∈ {3,4}/{8,9}, placement 방향 일치; `{step,alter} == plan.pitchClass` | `NCT_NOT_KEY_DIATONIC_THIRD_OR_SIXTH` |
+| 10 | 이전 event가 note, `end == event.start`, 같은 phrase, `source="anchor"`, `originDirectiveId == plan.preparationDirectiveId`, diatonic step | `NCT_NOT_STEP_APPROACHED` |
+| 11 | 다음 event가 note, `start == event.end`, 같은 phrase, `source="anchor"`, `originDirectiveId == plan.resolutionDirectiveId`, `start == plan.resolutionDeadline`, diatonic step, `targetChordSpanId == span(next).id` | `NCT_NOT_STEP_LEFT` |
+| 12 | kind/direction이 세 pitch에서 §15.1 값 규칙과 일치 | `NCT_KIND_DIRECTION_MISMATCH` |
+| 13 | 같은 track·position에 `anchor-chord-tone` lock 없음 | `NCT_UNDER_CHORD_TONE_LOCK` |
+
+10·11은 "run 첫/끝 아님", "NCT–NCT 인접 없음", "같은 run"을 함께 보장한다. 이 표가 수용 기준 A9(§29.2)의 invariant 정의다.
+
+추가로 validator는 candidate track의 모든 planned-nct directive가 정확히 하나의 event로 실현되는지 확인한다(아니면 `WAG_V1_ANCHOR_SOLVER_SELECTION_PARITY_MISMATCH / NCT_DIRECTIVE_UNREALIZED`).
 
 ## 24.3 Full hard checks
 
@@ -1641,7 +1811,7 @@ Generated event ID, candidate ID 및 candidate content digest는 각 sibling의 
 - Upper > Lead > Lower;
 - no performer double booking;
 - full timing/tie consistency;
-- pair overlap/perceptibility;
+- pair overlap/perceptibility (§18.3 9·10과 같은 규칙);
 - dropout equivalence;
 - no full-stack-only repair.
 
@@ -1653,13 +1823,14 @@ Generated event ID, candidate ID 및 candidate content digest는 각 sibling의 
 - repeated directed 3rd/6th runs;
 - same-direction co-motion;
 - phrase-final protrusion proxy;
+- phrase-final 3rd/6th 비율;
 - pair crowding/register spread;
 - unnecessary root/fifth duplication;
 - source color tone unused;
 - local rest fallback;
 - target underfill.
 
-Known local quality limitation metric은 측정할 수 있지만 v0 selector에 새 terminal rerank로 넣지 않는다.
+Known local quality limitation metric은 측정할 수 있지만 phrase planner에 새 terminal rerank로 넣지 않는다.
 
 ---
 
@@ -1671,9 +1842,9 @@ Known local quality limitation metric은 측정할 수 있지만 v0 selector에 
 - participation coverage;
 - local rest fallback duration/count;
 - 3rd/6th relation duration;
-- legal continuation count/duration;
-- low-motion count/duration;
-- contextual chord-tone count/duration;
+- hold count/duration (motion 0);
+- generated NCT count/duration (종류별: lead-parallel, colour-parallel);
+- phrase-final 3rd/6th count (phrase-final count 대비);
 - hard/comfortable/preferred range duration;
 - max leap;
 - preferred leap excess;
@@ -1691,12 +1862,14 @@ Known local quality limitation metric은 측정할 수 있지만 v0 selector에 
 - pair overlap duration;
 - dropout parity;
 - worse marginal metric alongside pair total;
-- full trio incremental distinct-pitch duration over each marginal.
+- full trio incremental distinct-pitch duration over each marginal;
+- fewer-than-three-pitch-class duration (Lead·Upper·Lower가 모두 sounding인 decision 중 pitch class 집합 크기 < 3인 duration);
+- harmony 간 parallel perfect 비율 (같은 phrase 연속 decision에서 두 harmony 모두 pitch가 바뀐 횟수 중, 두 harmony 간격(mod 12)이 전후 같고 0 또는 7인 횟수의 비율).
 
 ## 25.3 Existing FullSongMetrics
 
-- `sourceChordRespect`는 selected independent notes에 대해 100%여야 한다. Independent note가 0개이면 `numerator=0`, `denominator=0`, `valueBp=null`, `unavailableReason=NO_EVALUABLE_ITEMS`가 valid하며 100% assertion을 적용하지 않는다.
-- generated NCT가 없으므로 `plannedNctResolution`은 denominator 0과 nullable value를 정직하게 표현한다.
+- `sourceChordRespect`: numerator = `source="anchor"` note 중 chord tone인 수, denominator = `source="anchor"` note 수(generated NCT note 제외)다. 생성 결과는 정의상 항상 n/n이다. `source="anchor"` note가 0개이면 `numerator=0`, `denominator=0`, `valueBp=null`, `unavailableReason=NO_EVALUABLE_ITEMS`가 valid하며 100% assertion을 적용하지 않는다.
+- `plannedNctResolution`: denominator = candidate에 포함된 track의 NCT plan 수, numerator = 그중 그 track에 `originDirectiveId == resolutionDirectiveId`이고 `start ≤ resolutionDeadline`인 note가 있는 plan 수다. 생성 결과는 정의상 항상 n/n이다. 0/0이면 `NO_EVALUABLE_ITEMS`이며 nullable value를 정직하게 표현한다.
 - density는 actual simultaneous distinct pitch로 계산한다.
 - unison/Lead-derived가 없는 independent output을 harmonic divergence로 정확히 계산한다.
 
@@ -1741,6 +1914,8 @@ Extension semantic digest: `aee570a5fc6110107979c40708ebb0b48f645e23853a0e750848
 
 Registry의 boolean은 runtime context에 따라 바꾸지 않는다. Full registry digest는 이 extension만 해시한 값이 아니라 preserved existing definitions와 exact merge한 뒤 계산한다.
 
+v1.1 추가 code 없음; NCT 위반은 `GENERATED_ILLEGAL_NCT` + §24.2.1의 reason이다. v1.1에서 추가되는 안정 reason 문자열은 §24.2.1 표의 13개, `NCT_DIRECTIVE_UNREALIZED`, Solver의 `ANCHOR_REDERIVATION_MISMATCH`, `ANCHOR_DIRECTIVE_MISSING`, `OCTAVE_PATH_DIVERGENCE`, migration의 `WAG_AUTHORITY_SUPERSEDED`(§5.4)다. 기존 reason(`ANCHOR_TONE_NOT_REALIZABLE`, `LOCK_INDUCED_NO_LEGAL_CANDIDATE`, `ANCHOR_ON_REST` 등)은 그대로다.
+
 ## 26.3 Candidate reason codes
 
 아래 값은 `DiagnosticCode`가 아니라 candidate/trace rejection reason이다.
@@ -1767,7 +1942,7 @@ PR #7 research fixture는 production semantics로 직접 import하지 않고 can
 | `hm-original-slash-chord-v0` | slash bass가 vocal tone set을 임의 확장하지 않음 |
 | `hm-original-sus-omission-v0` | sus/omission authority, generic third 복원 금지 |
 | `hm-original-add9-v0` | explicit extension candidate 보존 |
-| `hm-original-lead-nct-passing-v0` | legal continuation/low motion이 generic relation보다 우선 가능 |
+| `hm-original-lead-nct-passing-v0` | lead-parallel passing NCT (E4 F4* G4) |
 | `hm-original-held-common-tone-v0` | held syllable common-tone hold |
 | `hm-original-held-no-common-upper-v0` | chord boundary에서 Upper pitch transition, 새 lyric 없음 |
 | `hm-original-held-no-common-lower-v0` | chord boundary에서 Lower pitch transition, 새 lyric 없음 |
@@ -1795,9 +1970,23 @@ PR #7 research fixture는 production semantics로 직접 import하지 않고 can
 - browser band-supported playback and mute/solo parity;
 - `hm-original-accidental-root-spelling-v0`: E-flat minor 또는 다른 non-C accidental-bearing root에서 exact root-relative chord tone을 실현한다;
 - `hm-original-unrepresentable-spelling-v0`: otherwise parseable tone이 `Alter -2..2` 밖을 요구하면 `SOURCE_CHORD_TONE_SPELLING_UNREPRESENTABLE`로 제외하고 ordinary rest/block semantics를 적용한다;
-- `hm-original-activity-hard-leap-dead-end-v0`: sequential Activity preview가 이전 pitch를 이어받아 false parity mismatch 대신 honest rest를 선택한다;
+- `hm-original-activity-hard-leap-dead-end-v0`: 입력은 simple(hardMax 7), upper E4–D5, chords `Eno3no5@0`, `Cno3no5@1`, `C@2`, lead `D4`(1박) `B4`(1박) `C4`(2박)다. forward reachability가 도달 가능한 chord-tone pitch를 찾지 못한 decision에서만 honest rest를 선택한다(`E4 – rest – E4`, candidate `partial` + `LOCAL_REST_HARD_IMPOSSIBILITY`);
 - `hm-original-lock-induced-no-candidate-v0`: valid downstream AnchorLock/PitchLock divergence가 hard-legal set을 비우면 owning stage가 `STAGE_LOCK_SCOPE_INVALID` + `LOCK_INDUCED_NO_LEGAL_CANDIDATE`로 block한다;
 - `hm-diagnostic-registry-merge-v0`: exact 94 baseline + exact 5 extension, 99 unique codes, exact pinned full registry digest 및 `blocksGeneration=false`-only blocked result 금지를 검증한다.
+
+v1.1 추가 Segment B fixture:
+
+| Fixture ID | 입력 | Required assertion |
+|---|---|---|
+| `hm-v1-1-greedy-dead-end-resolved-v0` | 옛 dead-end 입력(E4–C5, lead C4 B4 C4, chord C, simple) | complete, rest 0, upper `G4 C5 G4` |
+| `hm-v1-1-lead-parallel-passing-lower-v0` | 기본 melody C D E G, lower C2–B3, simple | complete, lower `E3 F3* G3 E3`, NCT plan 1개, plannedNctResolution 1/1 |
+| `hm-v1-1-colour-candidate-v0` | upper D4–C6, chord C, lead `E4(1) G4(½) A4(½) G4(2)`; standard와 full 각각 | 두 preset 모두 complete, 경로 `C5 E5 F5* E5`(cost 5). full에서만 d1(G4, offset 1, ½박, weak)에 colour 후보 B4(node cost 3)가 격자에 존재하고 선택되지 않음(planner trace 단언). colour가 실제로 선택되는 증거는 설계 문서 §10.3·Appendix B.5의 full golden(colour 33개) |
+| `hm-v1-1-phrase-final-v0` | standard, upper D4–C6, chords F@0, G@2, C@3, lead A4 F4 D4 C4 (각 1박) | upper `C5 A4 G4 E4` (final = C chord 3rd, d2에서 G4·B4 동률 → ord로 G4) |
+| `hm-v1-1-pair-conditioned-v0` | `hm-segment-b-pair-accepted-v0` 입력 | upper `E4 F4* G4 C5`, lower `G3 G3 G3 E3`, pair projection == marginal projection |
+| `hm-v1-1-nct-anchor-lock-v0` | lead-nct-passing 입력 + d1(D4)에 `anchor-chord-tone` G lock | complete, d1이 chord tone G4, NCT 0 |
+| `hm-v1-1-nct-pitch-lock-valid-v0` | lead-nct-passing 입력 + d1 PitchLock F4 | complete, d1 = F4 planned-nct |
+| `hm-v1-1-nct-pitch-lock-invalid-v0` | 같은 입력 + d1 PitchLock F#4 | blocked, `STAGE_LOCK_SCOPE_INVALID`/`LOCK_INDUCED_NO_LEGAL_CANDIDATE` (stage solver) |
+| `hm-v1-1-reachability-activity-lock-v0` | dead-end 입력(위 `hm-original-activity-hard-leap-dead-end-v0`) + d1에 `independent-note` ActivityLock | blocked at activity, `LOCK_INDUCED_NO_LEGAL_CANDIDATE` |
 
 ---
 
@@ -1809,14 +1998,13 @@ PR #7 research fixture는 production semantics로 직접 import하지 않고 can
 
 ```text
 current chord status = ok
-pitch class ∈ exact ParsedChord.tones
+source=anchor note는 chord tone; source=planned-nct note는 §11.5 invariant
 pitch ∈ performer hardRange
 Upper → pitch > Lead
 Lower → pitch < Lead
 continuous leap <= hardMaxLeap
 originDirectiveId exists
 new lyric token invented = false
-planned NCT = false
 ```
 
 Pair에 대해:
@@ -1858,7 +2046,7 @@ full cannot alter marginal payload
 - selected role;
 - preset profile/config/version;
 - lock;
-- grammar rank tuple/config.
+- grammar 비용표·candidate ordinal order·tie-break rule/config.
 
 ## 28.3 Playback/export
 
@@ -1878,13 +2066,13 @@ Sol Ultra 또는 다른 implementation agent가 완료를 선언하려면 전부
 
 1. 시작 시 repository, branch, exact accepted head 및 dirty state를 검증한다.
 2. authoritative spec과 이 exact contract/config/diagnostic-baseline/diagnostic-extension/freeze manifest를 읽는다.
-3. contract SHA-256, WAG config file SHA-256, config semantic digest `5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482`, preset digest `ae0fce2af71b10e7f387521b22fe737cb840f02881b95121761b2953154cd681`, diagnostic baseline digest `96e396a1fdb97a9cc9eba2b21a20c709cd5a96285126bfba1a406cba2f42ef70`, diagnostic extension digest `aee570a5fc6110107979c40708ebb0b48f645e23853a0e75084854c2cd6ce794`, full registry digest `0bdb9f5067cba55dad165d3679460a04f21e98b450a4624fa21eca1ffa3dcc77`를 재계산한다.
+3. contract SHA-256, WAG config file SHA-256, config semantic digest `74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f`, preset digest `ae0fce2af71b10e7f387521b22fe737cb840f02881b95121761b2953154cd681`, diagnostic baseline digest `96e396a1fdb97a9cc9eba2b21a20c709cd5a96285126bfba1a406cba2f42ef70`, diagnostic extension digest `aee570a5fc6110107979c40708ebb0b48f645e23853a0e75084854c2cd6ce794`, full registry digest `0bdb9f5067cba55dad165d3679460a04f21e98b450a4624fa21eca1ffa3dcc77`를 재계산한다.
 4. accepted Step 0–3를 회귀 없이 보존한다.
 5. rc.7/PR #7 research code를 production authority로 import하지 않는다.
 6. exact AlgorithmVersionRegistry와 WAG-owned config digest bindings를 갱신한다.
 7. frozen 94-code diagnostic baseline과 5-code extension을 exact merge하고 full `diagnosticRegistryDigest`가 pinned value와 일치함을 검증한다.
-8. Intent role preview, Activity-owned feasibility/rest materialization, Anchor selector, Solver replay/lock policy, standalone candidate, pair screen, assembler, validator, metrics를 구현한다.
-9. deferred feature flag가 모두 false이고 generated NCT plan count가 0임을 테스트한다.
+8. Intent role preview, Activity-owned feasibility/rest materialization, Anchor planner, Solver replay/lock policy, standalone candidate, pair screen, assembler, validator, metrics를 구현한다.
+9. v1.1 feature flag가 config와 일치하고 모든 generated NCT가 invariant 충족임을 테스트한다.
 10. TypeScript strict, lint, unit/integration/property test, build가 통과한다.
 11. deterministic 101-run regression이 통과한다.
 12. 모든 required fixture와 display-name/input-order digest invariance가 통과한다.
@@ -1919,12 +2107,31 @@ prototype works, therefore production complete
 
 이 correction은 B1.5 musical strategy, candidate rank tuple, deferred scope 또는 standalone-first/pair-second semantics를 변경하지 않는다.
 
+# 29.2 v1.1 amendment closure
+
+이 amendment(1.0.1 → 1.1.0)의 수용 기준은 아래 표다(설계 문서 `docs/implementation/WAG_v1.1_PHRASE_PLANNING_DESIGN.md` §1.2). metric의 정확한 정의와 단언은 설계 문서 §10.3과 Appendix B가 정본이며, 실행 가능한 형태는 `src/grammar/regression/wag-v1-1-regression.test.ts`다. 구현 증거(명령, commit, digest, 측정값, 미완 항목)는 `docs/implementation/WAG_v1.1_IMPLEMENTATION_EVIDENCE.md`에 기록한다.
+
+| # | 지표 | baseline (v1.0.1) | 목표 | 설계 단계 측정값 |
+|---|---|---:|---:|---:|
+| A1 | 2nd/7th share of sounding time | 6.3% (69.5/1110) | ≤ 2.0% | 1.1% (12.5/1110) |
+| A2 | 3rd/6th share | 72.5% (805/1110) | ≥ 76.0% | 78.9% (876/1110) |
+| A3 | leap ≥5 while lead steps | 70 | ≤ 31 (−55%) | 23 (−67%) |
+| A4 | all leaps ≥5 | 119 | ≤ 71 (−40%) | 53 (−55%) |
+| A5 | harmony follows lead direction | 18.8% (167/890) | ≥ 45.0% | 52.0% (463/890) |
+| A6 | pair: <3 pitch classes share | 81.0% (256/316) | ≤ 20.0% | 18.0% (57/316) |
+| A7 | pair: parallel P8/P5 between harmonies | 72.0% (85/118) | ≤ 10.0% | 6.0% (8/133) |
+| A8 | 다른 축이 baseline보다 나쁘지 않음 | — | 설계 문서 §10.3 (조정 2건 + phrase-final 신규 축) | 충족 (설계 문서 §10.3) |
+| A9 | 모든 generated NCT가 §11.5 invariant 충족 | — | 위반 0 | 0 / 148 |
+| A10 | 결정성 | — | 101회 동일 | prototype 2회 동일 |
+
+목표 조정 2건(근거와 측정은 설계 문서 §10.3): pooled hollow는 "baseline 이하" 대신 "non-secondary line은 baseline 이하, pooled는 baseline+2.0pt 이하"; off-chord share는 "baseline 이하" 대신 "모든 off-chord가 유효한 NCT이고 ≤ 20%".
+
 # 30. Change control
 
 이 문서 동결 후 다음은 semantic version/config 변경 없이 수정할 수 없다.
 
-- candidate family 순서;
-- rank tuple field/order;
+- candidate kind 순서(§14.7);
+- 비용표, candidate ordinal order, tie-break rule(§14);
 - hard filter;
 - profile values;
 - activity participation policy;
@@ -1949,76 +2156,106 @@ concrete product failure
 
 단순 미적 추측으로 이 계약을 재개방하지 않는다.
 
+변경 이력:
+
+```text
+1.0.1 → 1.1.0: §31 1·2·3·7 제한 채택 (docs/implementation/WAG_v1.1_PHRASE_PLANNING_DESIGN.md)
+1.1.0 내 보정 (1.1.0 commit 전, version/config digest 불변): §8.2 single-track 고정 명시. effective maxHarmonyTracks = 1에서 phrase마다 다른 track이 선택되어 validation에서 H1_ROLE_MISSING으로 막히던 결함 (src/grammar/regression/single-track-selection.test.ts)
+1.1.0 내 보정 (1.1.0 commit 전, version/config digest 불변): §18.3 9 pair overlap을 decision 자기 위치의 primary pulse 단위 합으로 명시. meter가 바뀌는 곡에서 assembler와 validator가 서로 다른 pulse로 비교해 GRAMMAR_BLOCKED / PAIR_PERCEPTIBILITY로 막히던 결함 (src/grammar/regression/pair-overlap-pulse.test.ts)
+```
+
 ---
 
 # 31. Deferred backlog after v0
 
 완성된 제품 사용에서 구체적인 실패가 관찰될 때만 다음 순서로 검토한다.
 
-1. phrase-final/local stability;
-2. controlled Source-compatible generated NCT;
-3. B3-N whole-phrase planning;
+1. phrase-final/local stability (v1.1에서 제한 채택, 범위는 §3.2);
+2. controlled Source-compatible generated NCT (v1.1에서 제한 채택, 범위는 §3.2);
+3. B3-N whole-phrase planning (v1.1에서 제한 채택, 범위는 §3.2);
 4. B3-E expressive rerank;
 5. stable color;
 6. advanced gesture branches;
-7. constrained H2 joint refinement;
+7. constrained H2 joint refinement (v1.1에서 제한 채택, 범위는 §3.2);
 8. learned offline assistance. Production runtime note authority는 계속 deterministic해야 한다.
 
 Deferred item은 v0 completion blocker가 아니다.
 
 ---
 
-# Appendix A — Pure selector and Activity feasibility pseudocode
+# Appendix A — Phrase planner and Activity reachability pseudocode
 
 ```ts
-function selectLocalHarmonyDecision(
-  context: LocalHarmonyDecisionContext,
-  chord: ParsedChord,
-  performer: PerformerProfile,
-  config: EffectiveArrangementConfig,
-): LocalSelectionResult {
-  const candidates = enumerateExactSourceChordPitches(chord, performer.hardRange)
-    .filter((pitch) => strictPlacement(pitch, context.leadPitch, context.placementRole))
-    .filter((pitch) => hardLeapLegal(pitch, context))
-    .filter((pitch) => currentStageLocksAllow(pitch, context))
-    .map((pitch) => classifyAndRank(pitch, context, chord, performer, config))
-    .sort(compareLexicographicRankThenCanonicalPitch);
+// src/grammar/phrase-planner.ts  (순수 함수, I/O 없음, Date/Math.random 금지)
+type Kind = "CHORD_TONE" | "LEAD_PARALLEL_NCT" | "COLOUR_PARALLEL_NCT";
+interface PlannerCandidate { readonly kind: Kind; readonly pitch: SpelledPitch; readonly midi: number;
+  readonly tone?: ChordToneSpec; readonly toneOrdinal: number; readonly genericClass: number;   // vs lead
+  readonly isColorRole: boolean; readonly nct?: { vocabulary: GeneratedNctVocabulary; leadIntervalClass: 3 | 6 }; readonly ord: number }
+interface PlannerDecision { readonly index: number; readonly range: MusicalRange; readonly lead: SpelledPitch; readonly leadMidi: number;
+  readonly chord: ParsedChord; readonly chordSpanId: string; readonly weight: number; readonly strong: boolean;
+  readonly shortEnough: boolean;   // dur ≤ 1 primary pulse
+  readonly key: KeySignature; readonly anchorToneLock?: ChordToneSpec; readonly pitchLock?: SpelledPitch }
+interface RunInput { readonly decisions: readonly PlannerDecision[]; readonly role: "upper" | "lower"; readonly performer: PerformerProfile;
+  readonly profile: { hardMaxLeap: number; preferredMaxLeap: number; allowColorTones: boolean; presetId: ArrangementPresetId };
+  readonly finalIndex?: number;            // run 안 phrase-final decision의 local index (run이 phrase 마지막 sounding을 포함할 때)
+  readonly entryFrom?: SpelledPitch;       // §14.5
+  readonly primary?: readonly (number | null)[];   // conditioned일 때 decision별 upper midi
+  readonly restrict?: readonly ((c: PlannerCandidate) => boolean)[];   // Solver: anchor tone / pitch lock 제한 (ord 유지)
+  readonly config: PhrasePlannerConfig }
+interface RunPlan { readonly path: readonly PlannerCandidate[]; readonly cost: number; readonly nodeCosts: readonly number[]; readonly transitionCosts: readonly number[] }
 
-  if (candidates.length > 0) {
-    return { status: "note", selected: candidates[0], trace: candidates };
-  }
-
-  if (localRestFallbackAllowed(context)) {
-    return { status: "rest", reason: "HARD_IMPOSSIBILITY", trace: [] };
-  }
-
-  return { status: "blocked", code: "GEN_NO_PITCH_CANDIDATE" };
+export function chordToneCandidates(d: PlannerDecision, role, performer): PlannerCandidate[]          // §11.2, §13
+export function nctCandidates(d: PlannerDecision, role, performer, positionInRun: "first" | "inner" | "last", cfg, presetId): PlannerCandidate[] // §11.5
+export function orderCandidates(cands: PlannerCandidate[], leadMidi: number): PlannerCandidate[]     // §14.7, ord 부여
+export function reachability(decisions, role, performer, hardMaxLeap, activityLocks): ("note" | "rest" | "blocked")[]  // §9.2
+export function planRun(input: RunInput): RunPlan | "infeasible" {
+  const layers = input.decisions.map((d, i) => {
+    const pos = i === 0 ? "first" : i === input.decisions.length - 1 ? "last" : "inner";
+    let cands = orderCandidates([...chordToneCandidates(d, ...), ...nctCandidates(d, ..., pos, ...)], d.leadMidi);
+    if (d.anchorToneLock) cands = cands.filter((c) => c.kind === "CHORD_TONE" && toneEqual(c.tone!, d.anchorToneLock!));
+    if (input.restrict) cands = cands.filter(input.restrict[i]);
+    if (d.pitchLock) cands = cands.filter((c) => samePitch(c.pitch, d.pitchLock!));
+    return cands;                                       // ord는 필터 전에 부여된 값을 유지
+  });
+  // backward DP
+  const L = layers.length; const J = layers.map((l) => l.map(() => Infinity)); const next = layers.map((l) => l.map(() => -1));
+  layers[L - 1].forEach((c, k) => { J[L - 1][k] = nodeCost(L - 1, c); });
+  for (let i = L - 2; i >= 0; i -= 1) layers[i].forEach((c, k) => {
+    let best = Infinity, arg = -1;
+    layers[i + 1].forEach((c2, k2) => {
+      if (J[i + 1][k2] === Infinity) return;
+      const t = transitionCost(i, c, c2); if (t === Infinity) return;
+      const total = t + J[i + 1][k2];
+      if (total < best || (total === best && c2.ord < layers[i + 1][arg].ord)) { best = total; arg = k2; }
+    });
+    if (arg >= 0) { J[i][k] = nodeCost(i, c) + best; next[i][k] = arg; }
+  });
+  let start = -1, startCost = Infinity;
+  layers[0].forEach((c, k) => { if (J[0][k] === Infinity) return; const total = entryCost(c) + J[0][k];
+    if (total < startCost || (total === startCost && c.ord < layers[0][start].ord)) { startCost = total; start = k; } });
+  if (start < 0) return "infeasible";
+  assert(Number.isSafeInteger(startCost));
+  // follow next[] from start
 }
+// nodeCost / transitionCost / entryCost = §14.2 / §14.3 (+§14.4 when input.primary) / §14.5, 모든 상수는 input.config에서.
+```
 
-function materializeActivityDecision(
-  contextAfterActivityLocks: LocalHarmonyDecisionContext,
-): VoiceActivityDirective {
-  const preview = selectLocalHarmonyDecision(
-    contextAfterActivityLocks,
-    contextAfterActivityLocks.chord,
-    contextAfterActivityLocks.performer,
-    contextAfterActivityLocks.config,
-  );
+stage 통합 요약:
 
-  if (preview.status === "note") {
-    // Do not persist preview.selected pitch or tone in Activity.
-    return { state: "independent-note", behavior: "independent-harmony" };
-  }
-  if (preview.status === "rest") return { state: "rest" };
-  throw blocked(preview.code);
-}
+```ts
+// Intent preview: per phrase, per mapping, per track → reachability(no activity locks) → runs → planRun(no primary, entry=previous winner path)
+// Activity:       per phrase, per track → reachability(with ActivityLocks) → spans/attacks/evidence
+// Anchor:         per phrase: [upperTrack, lowerTrack] (or single) → runs from Activity → planRun(anchor locks; primary=upper path for lower)
+//                 → directives (global ordinal: phrase → trackOrdinal → decision) + NonChordTonePlan
+// Solver:         re-run Anchor planning (parity) → per phrase [upper, lower] → planRun(restrict = directive tone/NCT pitch, pitchLocks,
+//                 primary = upper materialized path) → events/realizedAnchors
 ```
 
 # Appendix B — Marginal/pair pseudocode
 
 ```ts
-upper = generateStandalone(trackUpper, role="upper", lead, chords, activity, anchors)
-lower = generateStandalone(trackLower, role="lower", lead, chords, activity, anchors)
+upper = generateStandalone(trackUpper, role="upper", lead, chords, activity, anchors)                  // standalone
+lower = generateConditioned(trackLower, role="lower", lead, chords, activity, anchors, primary=upper)  // conditioned(upper), §14.4
 
 upperValid = validateMarginal(lead, upper)
 lowerValid = validateMarginal(lead, lower)
@@ -2044,20 +2281,54 @@ Source tones: C, E, G. Legal Upper candidates inside range include E4, G4, C5, �
 - A-like key diatonic candidate is absent because it is not a C chord tone;
 - all else equal E4 wins before contextual G4/C5.
 
-## C.2 C major, Lead D4 Source-NCT, previous harmony E4
+## C.2 C major, Lead D4 Source-NCT (lead-parallel passing)
 
-E4 is still a C chord tone and same as previous harmony pitch.
+`hm-original-lead-nct-passing-v0`. preset simple(hardMax 7, preferredMax 4). Upper performer D4–C6(comfortable=preferred=hard). chord C 한 마디. lead C4(1박, offset 0, w=2+1=3), D4(1박, offset 1, w=2), E4(2박, offset 2, w=3+1=4). 한 run(0..2). `c`=node cost, `J`=cost-to-go. 음이름 뒤 `*`는 NCT다.
 
 ```text
-E4 → LEGAL_CONTINUATION
-G4/C5/... → later families
+d0 lead C4 (chord tone)  : E4 c0 | G4 c15 (P5 5·3) | C5 c27 (8ve 7·3 + dist 2·3) | E5 c9 (M3 + dist 3·3) | G5 c24 | C6 c30
+d1 lead D4 (Source-NCT)  : E4 c18 (M2 9·2) | G4 c10 (P4) | C5 c22 | E5 c24 | G5 c16 | C6 c24 | F4* c1 | B4* c1
+                           F4* = D4 + generic 3rd (key C: F♮, 3 semitones), B4* = D4 + generic 6th (9 semitones)
+d2 lead E4 (final)       : G4 c0 (m3, chord-tone 3rd) | C5 c0 (m6) | E5 c40 (8ve 28 + dist 8 + final 4) | G5 c12 | C6 c12
+
+J_2 = node cost
+J_1(F4*) = 1 + T(F4→G4: m=2 step, LEAP 0, δ=+2 step-lead(m=2)=0, final-approach 0) + 0 = 1
+J_1(B4*) = 1 + T(B4→C5: m=1) + 0 = 1
+J_1(G4)  = 10 + min(G4→G4: oblique 1 + 0, G4→C5: 8+2+5+6=21) = 11
+J_0(E4)  = 0 + min(E4→F4*: 0 + 1, E4→B4*: 비step ∞, E4→G4: 3+2 + 11 = 16) = 1
+J_0(G4)  = 15 + (G4→F4*: m=2 step, 0) + 1 = 16
+start = E4 (1) ; path = E4 F4* G4 ; runCost = 1
 ```
 
-따라서 E4 may win even when another candidate forms a 3rd/6th with Lead.
+v1.0.1 출력은 `E4 E4 G4`(d1에서 LEGAL_CONTINUATION, lead와 M2 충돌)였다. v1.1은 평행 3도 `E4 F4 G4`이고 d1이 planned NCT다. Anchor 표현(§15.1):
+
+```text
+directive d0 : chord-tone, selectedTone = {degree 3, alteration 0, role third, origin quality}
+directive d1 : planned-nct, contextChordSpanId = C span, nctPlanId = nct:simple:0:1:0:1/1:passing
+directive d2 : chord-tone, selectedTone = {degree 5, ...}
+NonChordTonePlan: kind passing, direction up, vocabulary lead-parallel, pitchClass {F, 0}, leadIntervalClass 3,
+                  preparationDirectiveId = d0, resolutionDirectiveId = d2, resolutionDeadline = d2.start (beat 2),
+                  contextChordSpanId = targetChordSpanId = C span
+event d1     : note F4, source "planned-nct", originDirectiveId = d1 directive id
+```
 
 ## C.3 Held Lead C4, chord C → Dm, Upper
 
 첫 span에서 E4가 선택될 수 있다. Dm boundary에서 E4는 더 이상 Source chord tone이 아니다. 같은 syllable/vowel을 유지하면서 Dm의 legal Upper chord tone으로 새 local decision을 한다. 새 lyric onset은 만들지 않는다.
+
+수치 예(`hm-segment-b-held-chord-boundary-v0`, v1.1): simple. lead C4 온음표(가사 1개), chord C(0–2) → D(2–4). Upper D4–C6. atom이 chord 경계에서 두 decision으로 나뉜다. 둘 다 w = 3+1 = 4(2박, offset 0과 2 모두 strong).
+
+```text
+d0 C : E4 c0 | G4 c20 | C5 c36 | E5 c12 | G5 c32 | C6 c40
+d1 D (final, lead C4 = D chord의 NCT이지만 run 마지막이므로 NCT 후보 없음):
+       D4 c40 (M2 36 + final 4) | F#4 c24 (TT 20 + final 4) | A4 c0 (M6) | D5 c52 | F#5 c36 | A5 c12
+T(E4→A4) = LEAP[5] 8 + knee 2·(5−4)=2 + (δ=0이라 step-lead 없음) + final-approach(m=5) 6 = 16
+T(E4→F#4) = 0 ; T(E4→A5) = ∞ (m=17 > 7)
+J_0(E4) = 0 + min(16 + 0, 0 + 24) = 16 → A4 ;  J_0(G4) = 20 + (G4→A4: m=2, 0) + 0 = 20
+path = E4 → A4 (cost 16)
+```
+
+tritone으로 step하는 대신 M6로 5 semitone 이동한다. d1 event는 `lyricTokenIds=[]`(같은 음절, 새 lyric 없음), 다른 pitch이므로 tie 없음(§16.2).
 
 ## C.4 Csus4/no3
 
@@ -2066,6 +2337,30 @@ ParsedChord tone set에 third가 없으면 candidate enumerator에도 third가 �
 ## C.5 Lower-only performer
 
 Lower hardRange에서 직접 후보를 열거하고 `candidateMidi < leadMidi`를 적용한다. Lower가 H1이며 Upper proxy를 만들지 않는다.
+
+## C.6 Pair conditioning (`hm-segment-b-pair-accepted-v0`)
+
+standard. lead C4 D4 E4 G4(각 1박; w = 3,2,3,2), chord C. track h1 Upper D4–C6, track h2 Lower C2–B3(comfortable=preferred=hard). 두 phrase role: h1 upper(primary), h2 lower(conditioned).
+
+primary(upper) standalone: `E4 F4* G4 C5`, cost 29.
+
+lower standalone(조건 없음, 참고용): `E3 F3* G3 E3`, cost 12 — upper와 매 decision 같은 pitch class, E3→F3→G3에서 평행 8도 2회.
+
+lower conditioned(v1.1):
+
+```text
+d0 (y=E4): G3 c15 (P4 15) | E3 c15 (m6 0 + samePc 5·3) | C3 c27 | G2 c33 (P4+dist 9 + spacing 9) | E2 c33 | C2 c39
+d1 (y=F4*): G3 c10 (P5) | E3 c34 | C3 c24 | G2 c22 | E2 c42 | C2 c30 | F3* c11 (1 + samePc 10) | B3* (후속 chord tone로 step 불가 → J=∞)
+d2 (y=G4): G3 c15 (m6 0 + samePc 15) | E3 c27 | C3 c9 (M10 0 + dist 9) | G2 c33 | E2 c39 | C2 c18
+d3 (y=C5, final): G3 c22 | E3 c12 (m10 0 + dist 6 + spacing |72−52|=20>19 → 6) | C3 c36 | G2 c30 | E2 c12 | C2 c36
+
+J3 = node ; J2(G3) = 15 + min(→E3: 3 + 2(final m=3) + 12 = 17, →G3: 1 + 22) = 32 ; J2(C3) = 9 + (→E3: 4+2 + 12) = 27
+J1(G3) = 10 + min(→G3: oblique 1 + 32 = 33, →C3: 14+4+5 + 27 = 50) = 43
+J0(G3) = 15 + (→G3: oblique 1) + 43 = 59 ; J0(E3) = 15 + min(→G3: 3+2 + 43 = 48, →F3*: 0 + 14(E4/E3→F4/F3 평행 8도) + 51 = 65) = 63
+path = G3 G3 G3 E3, cost 59
+```
+
+standalone 선 `E3 F3* G3 E3`를 같은 조건 비용으로 평가하면 node 53 + 평행 8도 14·2 + 5 = 86 > 59. 결과 수직 조합: (E4,C4,G3) (F4,D4,G3) (G4,E4,G3) (C5,G4,E3) — 4개 중 3개가 서로 다른 3 pitch class, harmony 간 평행 8/5도 0회. standalone 쌍은 4개 중 3개가 doubling, 평행 8도 2회였다. lower marginal(Lead+Lower)과 pair 안의 lower는 같은 `G3 G3 G3 E3`이다(dropout equivalence 유지).
 
 ---
 
@@ -2079,8 +2374,8 @@ EXACT_FRACTION = REQUIRED
 REAL_PERFORMER_RANGE = REQUIRED
 LEAD_COUPLED_ARTICULATION = REQUIRED
 CANONICAL_HELD_SYLLABLE_TRANSITION = REQUIRED
-B1_5_LOCAL_SELECTOR = REQUIRED
-SOURCE_CHORD_TONE_ONLY_GENERATED_NOTES = REQUIRED
+PHRASE_DP_PLANNER = REQUIRED
+SOURCE_CHORD_TONE_OR_CONTROLLED_NCT = REQUIRED
 DIRECT_UPPER = REQUIRED
 DIRECT_LOWER = REQUIRED
 H1_FIXED_TO_UPPER = FALSE
@@ -2088,15 +2383,17 @@ H2_DEPENDENT_FILLER = FALSE
 LASI = REQUIRED
 LASC = PRODUCT_REQUIREMENT
 STANDALONE_FIRST_PAIR_SECOND = REQUIRED
+LOWER_CONDITIONED_ON_UPPER = REQUIRED
 PAIR_REPAIRS_MARGINAL = PROHIBITED
-GENERATED_NCT = DEFERRED
-B3 = DEFERRED
-PHRASE_FINAL_REFINEMENT = DEFERRED
+GENERATED_NCT = LEAD_PARALLEL_AND_FULL_COLOUR_ONLY
+B3_N = PHRASE_DP_ONLY
+B3_E = DEFERRED
+PHRASE_FINAL_REFINEMENT = SOFT_COST
 ADDITIONAL_LISTENING_BEFORE_IMPLEMENTATION = NOT_REQUIRED
 ACTIVITY_OWNS_REST_VS_NOTE = REQUIRED
 ANCHOR_OWNS_SELECTED_CHORD_TONE = REQUIRED
 SOLVER_OWNS_EXACT_PITCH_MATERIALIZATION = REQUIRED
-CONFIG_SEMANTIC_DIGEST = 5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482
+CONFIG_SEMANTIC_DIGEST = 74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f
 PRESET_PROFILE_DIGEST = ae0fce2af71b10e7f387521b22fe737cb840f02881b95121761b2953154cd681
 DIAGNOSTIC_BASELINE_DIGEST = 96e396a1fdb97a9cc9eba2b21a20c709cd5a96285126bfba1a406cba2f42ef70
 DIAGNOSTIC_EXTENSION_DIGEST = aee570a5fc6110107979c40708ebb0b48f645e23853a0e75084854c2cd6ce794

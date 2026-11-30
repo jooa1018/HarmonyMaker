@@ -11,6 +11,7 @@ import type { EffectiveChordTimelineState } from "./harmony/chord-timeline";
 import type { VariantStageLocks } from "./locks";
 import { validateAssignments, validatePerformer, validateTrackPlans, type PerformerProfile, type PerformerTrackAssignment, type VocalTrackPlan } from "./performer";
 import type { ArrangementActivityPlan, ArrangementAnchorPlan, ArrangementIntentPlan, StageExecutionResult } from "./plans";
+import { isSpelledPitchClass } from "./pitch";
 import type { SourceLeadAtomizationState } from "./source/atomization";
 import type { SongSourceDocument } from "./source/model";
 import { isSongSourceDocument } from "./source/validation";
@@ -229,8 +230,11 @@ function isNctPlan(value: unknown): boolean {
     || !isMusicalPosition(value.position)
     || !isMusicalPosition(value.resolutionDeadline)) return false;
   const base = ["id", "trackPlanId", "position", "contextChordSpanId", "targetChordSpanId", "resolutionDirectiveId", "resolutionDeadline", "preparationDirectiveId", "kind"];
-  if (value.kind === "passing" || value.kind === "neighbor") return hasExactKeys(value, [...base, "direction"])
-    && ["up", "down"].includes(String(value.direction));
+  if (value.kind === "passing" || value.kind === "neighbor") return hasExactKeys(value, [...base, "direction", "vocabulary", "pitchClass", "leadIntervalClass"])
+    && ["up", "down"].includes(String(value.direction))
+    && ["lead-parallel", "colour-parallel"].includes(String(value.vocabulary))
+    && isSpelledPitchClass(value.pitchClass)
+    && (value.leadIntervalClass === 3 || value.leadIntervalClass === 6);
   if (value.kind === "suspension") return hasExactKeys(value, [...base, "resolutionDirection"])
     && ["up", "down"].includes(String(value.resolutionDirection));
   return value.kind === "anticipation" && hasExactKeys(value, base);

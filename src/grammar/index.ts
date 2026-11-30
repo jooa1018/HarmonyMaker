@@ -1,5 +1,5 @@
 export * from "./authority";
-export * from "./local-selection";
+export * from "./source-chord-tones";
 export * from "./lifecycle";
 export * from "./solver";
 export * from "./pipeline";

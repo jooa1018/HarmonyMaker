@@ -1,19 +1,19 @@
 {
   "algorithmConfigDigestBindings": {
-    "activityPlannerConfigDigest": "5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482",
-    "anchorPlannerConfigDigest": "5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482",
-    "assemblerConfigDigest": "5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482",
-    "grammarConfigDigest": "5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482",
-    "metricConfigDigest": "5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482",
-    "plannerConfigDigest": "5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482",
-    "solverConfigDigest": "5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482",
-    "validatorConfigDigest": "5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482"
+    "activityPlannerConfigDigest": "74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f",
+    "anchorPlannerConfigDigest": "74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f",
+    "assemblerConfigDigest": "74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f",
+    "grammarConfigDigest": "74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f",
+    "metricConfigDigest": "74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f",
+    "plannerConfigDigest": "74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f",
+    "solverConfigDigest": "74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f",
+    "validatorConfigDigest": "74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f"
   },
   "algorithmVersions": {
     "accompanimentVersion": "accompaniment-v1",
-    "activityPlannerVersion": "activity-planner-v2-lead-coupled-v0-r1",
-    "anchorPlannerVersion": "anchor-planner-v2-b15-local-v0-r1",
-    "assemblerVersion": "assembler-v2-lasc-v0-r1",
+    "activityPlannerVersion": "activity-planner-v3-reachability-r1",
+    "anchorPlannerVersion": "anchor-planner-v3-phrase-dp-r1",
+    "assemblerVersion": "assembler-v3-conditioned-pair-r1",
     "candidateProjectionVersion": "candidate-projection-v1",
     "chordParserVersion": "chord-parser-v1",
     "chordTimelineResolverVersion": "chord-timeline-v1",
@@ -22,16 +22,21 @@
     "domainSchemaVersion": "9",
     "editMaterializerVersion": "edit-materializer-v1",
     "evidenceMappingVersion": "evidence-mapping-v1",
-    "grammarVersion": "grammar-v1.0.1",
-    "metricsVersion": "metrics-v2-lasi-v0-r1",
+    "grammarVersion": "grammar-v1.1.0",
+    "metricsVersion": "metrics-v3-lasi-nct-r1",
     "omrNormalizerVersion": "omr-normalizer-v1",
     "performanceExpanderVersion": "repeat-v1",
-    "plannerVersion": "planner-v2-wag1-v0-r1",
+    "plannerVersion": "planner-v3-wag1-1-r1",
     "practiceShareCodecVersion": "practice-share-v1",
     "presetProfileVersion": "preset-profile-v2-b15-v0",
-    "solverVersion": "solver-v2-b15-local-v0-r1",
+    "solverVersion": "solver-v3-phrase-dp-r1",
     "sourceLeadAtomizerVersion": "source-lead-atomizer-v1",
-    "validatorVersion": "validator-v2-lasi-v0-r1"
+    "validatorVersion": "validator-v3-lasi-nct-r1"
+  },
+  "amendment": {
+    "design": "docs/implementation/WAG_v1.1_PHRASE_PLANNING_DESIGN.md",
+    "from": "1.0.1",
+    "to": "1.1.0"
   },
   "auditClosure": {
     "closedFindingIds": [
@@ -61,17 +66,16 @@
     ],
     "source": "Claude Code Opus independent pre-implementation contract audit"
   },
-  "contractStatus": "FROZEN_FOR_IMPLEMENTATION_AFTER_INDEPENDENT_AUDIT_AND_CLOSURE_HARDENING",
-  "createdDate": "2026-08-13",
+  "contractStatus": "AMENDED_V1_1_FROZEN_FOR_IMPLEMENTATION",
+  "createdDate": "2026-11-30",
   "deferred": [
-    "B3-N",
     "B3-E",
-    "controlled-generated-NCT",
     "stable-color",
-    "phrase-final-refinement",
     "automatic-gesture-branches",
-    "generalized-joint-H2-search",
-    "learned-runtime-selection"
+    "learned-runtime-selection",
+    "general-generated-NCT(suspension,anticipation,escape)",
+    "K-best-phrase-bank",
+    "joint-trio-search"
   ],
   "diagnosticRegistry": {
     "baselineAuthorityStatus": "new-frozen-production-authority-closing-missing-v3.1.5-table",
@@ -91,16 +95,16 @@
   "files": [
     {
       "path": "README_APPLY.md",
-      "sha256": "5c8c704fc0e5ab51adb628022aeaf7e97b33b287610b1fd5533a177b65fd4ede"
+      "sha256": "b06afa05652d8339fded625cf8938d11bb28abfd241029d9f19e9f9dfb686422"
     },
     {
       "path": "docs/WORSHIP_ARRANGEMENT_GRAMMAR_v1.md",
-      "sha256": "ee09ded709273cc6468f1fd3f1df319d04458716f6ad911a878bffdb9b4498d5"
+      "sha256": "259042ddb1591110cfd6b3823e4376cda448995d3925be69d7dcd9728025ba3c"
     },
     {
-      "path": "src/grammar/worship-arrangement-grammar-v1.0.1.canonical.json",
-      "semanticDigest": "5a71f18d5687c4884f8dad209c162f39b8152c1e3030fc4af4b429c7c41f4482",
-      "sha256": "676780f8ceacda6d88c5724156f84f95fb5b337b4d13d16342f5342cb617330d"
+      "path": "src/grammar/worship-arrangement-grammar-v1.1.0.canonical.json",
+      "semanticDigest": "74bb0c5bf25019b4743550addaebe7329d5a9712ca7c52d734b801a1015b799f",
+      "sha256": "ab5172d5d1e202fbd373bc68e75df2e4382b27fafcceb10aaa471528a4120b31"
     },
     {
       "path": "src/grammar/wag-v1-diagnostic-baseline.canonical.json",
@@ -123,7 +127,7 @@
     "WAG-owned-config-digest-bindings-updated",
     "no-uncommitted-conflicting-grammar-work"
   ],
-  "manifestSchema": "hm-wag-freeze-manifest-v5",
+  "manifestSchema": "hm-wag-freeze-manifest-v6",
   "presetProfile": {
     "canonicalOrder": [
       "simple",
@@ -138,12 +142,12 @@
     "baselineCommit": "04bf71835daa712b077f245b4337a68e96f3d4ee",
     "path": "docs/HARMONYMAKER_SPEC_v3.1.5.md"
   },
-  "registryGrammarVersion": "grammar-v1.0.1",
+  "registryGrammarVersion": "grammar-v1.1.0",
   "researchEvidence": {
     "b15ResearchHead": "79dec6efbb555d2dad074b0a29ada600c4051c1b",
     "rc7FrozenHead": "f67a456a38a3071b0f7955a6764376cd6d6f9a37"
   },
-  "semanticVersion": "1.0.1",
+  "semanticVersion": "1.1.0",
   "separateDigestAuthorities": {
     "accompanimentConfigDigest": "preserve-existing-accepted-accompaniment-config-authority",
     "diagnosticRegistryDigest": "0bdb9f5067cba55dad165d3679460a04f21e98b450a4624fa21eca1ffa3dcc77"

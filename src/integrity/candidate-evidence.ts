@@ -14,7 +14,7 @@ import type {
   ArrangementAnchorPlan,
   ArrangementIntentPlan,
 } from "../domain/plans";
-import { pitchMidiNumber } from "../domain/pitch";
+import { pitchMidiNumber, type SpelledPitchClass } from "../domain/pitch";
 import {
   countRate,
   durationRate,
@@ -34,9 +34,11 @@ import {
   rangeDuration,
   type WagLifecycleInput,
 } from "../grammar/lifecycle";
+import { realizeSourceChordTone } from "../grammar/source-chord-tones";
 
 const ZERO = fraction(0);
 const STEP_ORDINAL = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 } as const;
+const NATURAL_SEMITONE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 } as const;
 
 function equalRange(left: MusicalRange, right: MusicalRange): boolean {
   return compareRanges(left, right) === 0;
@@ -217,6 +219,45 @@ function maxLeapByTrack(candidate: ArrangementCandidate): Readonly<Record<string
   }));
 }
 
+function pitchClassNumber(pitchClass: SpelledPitchClass): number {
+  return (((NATURAL_SEMITONE[pitchClass.step] + pitchClass.alter) % 12) + 12) % 12;
+}
+
+/**
+ * Source respect of the chord-tone Anchor notes (design §7.4, D30): `source = "anchor"` notes that are Source chord
+ * tones over all `source = "anchor"` notes. Generated NCT notes are outside the population.
+ */
+function sourceChordRespect(input: WagLifecycleInput, candidate: ArrangementCandidate) {
+  let numerator = 0;
+  let denominator = 0;
+  for (const event of Object.values(candidate.generatedEventsByTrack).flat()) {
+    if (event.kind !== "note" || event.source !== "anchor") continue;
+    denominator += 1;
+    const span = input.effectiveChordTimeline.spans.find((item) => containsRange(item.range, event.range));
+    if (span?.parseResult.status !== "ok") continue;
+    const chord = span.parseResult.chord;
+    if (chord.tones.some((tone) => {
+      const realized = realizeSourceChordTone(chord.root, tone);
+      return realized !== undefined && pitchClassNumber(realized) === pitchClassNumber(event.pitch);
+    })) numerator += 1;
+  }
+  return countRate(numerator, denominator);
+}
+
+/**
+ * Resolution of the generated NCT plans of the tracks the candidate contains (design §7.4, D30): a plan is resolved
+ * when its track sounds the resolution directive's note no later than the resolution deadline.
+ */
+function plannedNctResolution(anchorPlan: ArrangementAnchorPlan, candidate: ArrangementCandidate) {
+  const plans = anchorPlan.phraseAnchorPlans.flatMap((phrase) => phrase.nctPlans)
+    .filter((plan) => candidate.generatedEventsByTrack[plan.trackPlanId] !== undefined);
+  const resolved = plans.filter((plan) => candidate.generatedEventsByTrack[plan.trackPlanId].some((event) =>
+    event.kind === "note"
+    && event.originDirectiveId === plan.resolutionDirectiveId
+    && comparePositions(event.range.start, plan.resolutionDeadline) <= 0)).length;
+  return countRate(resolved, plans.length);
+}
+
 async function expectedDiagnostics(
   candidate: ArrangementCandidate,
   coverage: CandidateCoverageEvidence,
@@ -242,7 +283,7 @@ function canonicalPathKey(
   candidate: ArrangementCandidate,
 ): string {
   const tracks = Object.entries(candidate.generatedEventsByTrack);
-  if (tracks.length === 0) return "wag1-local-v1|tx=0";
+  if (tracks.length === 0) return "wag1-phrase-v1|tx=0";
   const trackOrdinalById = Object.fromEntries(input.trackPlans.map((track) => [track.id, track.canonicalOrdinal]));
   const directives = anchorPlan.phraseAnchorPlans.flatMap((phrase) => phrase.anchorDirectives)
     .slice()
@@ -260,7 +301,7 @@ function canonicalPathKey(
   }))).sort((left, right) => left.decisionOrdinal - right.decisionOrdinal
     || left.trackOrdinal - right.trackOrdinal);
   const priorSounding = new Map<string, boolean>();
-  return ["wag1-local-v1", "tx=2", ...entries.map(({ decisionOrdinal, event, trackPlanId, trackOrdinal }) => {
+  return ["wag1-phrase-v1", "tx=2", ...entries.map(({ decisionOrdinal, event, trackPlanId, trackOrdinal }) => {
     const sounding = event.kind === "note";
     const hadPrior = priorSounding.has(trackPlanId);
     const wasSounding = priorSounding.get(trackPlanId) ?? false;
@@ -299,16 +340,14 @@ export async function deriveCandidateEvidence(input: {
     input.candidate,
     coverage,
   );
-  const soundingCount = Object.values(input.candidate.generatedEventsByTrack)
-    .flat().filter((event) => event.kind === "note").length;
   return {
     candidateStatus: coverage.candidateStatus,
     metrics: {
       densityBySectionOccurrence: densityBySection(input.lifecycleInput, input.candidate),
       maxLeapSemitonesByTrack: maxLeapByTrack(input.candidate),
       hardDiagnosticCount: diagnostics.filter((entry) => entry.severity === "blocking" || entry.severity === "error").length,
-      plannedNctResolution: countRate(0, 0),
-      sourceChordRespect: countRate(soundingCount, soundingCount),
+      plannedNctResolution: plannedNctResolution(input.anchorPlan, input.candidate),
+      sourceChordRespect: sourceChordRespect(input.lifecycleInput, input.candidate),
     },
     diagnostics,
     canonicalPathKey: canonicalPathKey(input.lifecycleInput, input.anchorPlan, input.candidate),

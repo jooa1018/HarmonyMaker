@@ -15,7 +15,7 @@ import { outputEditId } from "../domain/ids";
 import { validateHarmonyProject } from "../domain/project";
 import { normalizeSongSourceDocument } from "../domain/source/normalize";
 import { computeRevisionHistoryDigest } from "../domain/source/revision";
-import { musicalRange } from "../domain/time";
+import { comparePositions, musicalRange } from "../domain/time";
 import { createWagFixtureInput, materializeSegmentBFixture, pitch } from "../grammar/fixtures";
 import { loadFrozenWagAuthority } from "../grammar/authority";
 import { importMusicXml } from "../import/musicxml/parser";
@@ -32,7 +32,7 @@ import { arrangementRenderDocumentToAbc } from "./score-adapter";
 import { decodeProductUrlShare, encodeProductUrlShare } from "./share-url";
 import { practiceShareToRenderDocument } from "./shared-practice";
 import { generateProjectVariant, type ProductGenerationOutcome } from "./workspace";
-import { activeOutputEditsForCandidate, canonicalLockScopeKey, canonicalLockTargets, lockFromCanonicalTarget, outputEditTargetId, staleBoundaryPresentation, upsertCanonicalStageLock, upsertEditedSnapshotHistory, type UiStageLock } from "./workspace-controls";
+import { activeOutputEditsForCandidate, canonicalLockScopeKey, canonicalLockTargets, lockFromCanonicalTarget, outputEditTargetId, staleBoundaryPresentation, upsertCanonicalStageLock, upsertEditedSnapshotHistory, type CanonicalLockTarget, type UiStageLock } from "./workspace-controls";
 import type { WagLifecycleInput } from "../grammar/lifecycle";
 
 function chordToneSet(chord: ParsedChord) {
@@ -224,6 +224,30 @@ describe("Product Core workspace, render, playback, and state", () => {
     expect(audibleTrackIds(plan, { muted: new Set(), solo: "track:source-lead", bandEnabled: true })).toEqual(["track:source-lead"]);
   });
 
+  it("carries a planned-nct note through score, playback, MusicXML, and PracticeShare like any generated note (design §3.7)", async () => {
+    const { project } = await generatedProject();
+    const materialized = materializeActiveArrangement(project, "standard");
+    const track = materialized.document.generatedHarmonyTracks.find((candidate) =>
+      candidate.events.some((event) => event.kind === "note" && event.source === "planned-nct"))!;
+    expect(track).toBeDefined();
+    const nct = track.events.find((event) => event.kind === "note" && event.source === "planned-nct")!;
+    if (nct.kind !== "note") throw new Error("unreachable");
+    expect(nct.pitch).toEqual(pitch("F", 4));
+
+    const plan = buildPlaybackPlan(materialized.document, materialized.trackRoles);
+    expect(plan.events.some((event) => event.kind === "voice" && event.trackId === track.trackPlanId && event.midi === 65 && event.startQuarter === 1 && event.durationQuarter === 1)).toBe(true);
+    const abc = arrangementRenderDocumentToAbc(materialized.document, materialized.trackRoles, { title: project.source.title, tempo: project.source.defaultTempo, key: project.source.defaultKey });
+    expect(abc).toContain("V:h1");
+    const musicXml = exportArrangementMusicXml(materialized.document, materialized.trackRoles, { title: project.source.title, key: project.source.defaultKey, tempo: project.source.defaultTempo });
+    expect(musicXml).toContain("<step>F</step><octave>4</octave>");
+
+    const payload = materializePracticeShare({ project: confirmShareRights(project), presetId: "standard", materialized });
+    const shared = (await import("./shared-practice")).materializeSharedPractice(payload);
+    const sharedPlan = buildPlaybackPlan(shared.document, shared.trackRoles);
+    expect(sharedPlan.events.filter((event) => event.kind === "voice" && event.midi === 65)).toHaveLength(1);
+    expect(project.source.sourceMeasures.flatMap((measure) => measure.leadEvents).every((event) => event.kind !== "note" || event.pitch.step !== "F")).toBe(true);
+  });
+
   it("derives operational H1/H2 from the frozen marginal selection key when canonical ordinal 2 is H1", async () => {
     const baseInput = await createWagFixtureInput({ presetId: "standard", maxHarmonyTracks: 2 });
     const input = {
@@ -333,6 +357,47 @@ describe("Product Core workspace, render, playback, and state", () => {
     const stillIntent = replaceStageLocks(intentStale, "standard", "solver", [locks.solver]);
     expect(stillIntent.variants.standard?.staleness?.staleFrom).toBe("intent");
     expect(staleBoundaryPresentation("intent")).toBe("staleFrom=intent · regenerate Intent → Activity → Anchor → Solver → assembly → Validator");
+  });
+
+  it("offers anchor lock targets only for chord-tone directives and locks a planned NCT only as a solver pitch", async () => {
+    const { project } = await generatedProject();
+    const variant = project.variants.standard;
+    if (!variant || variant.lifecycle !== "generation-attempted") throw new Error("missing generated variant");
+    const directives = variant.anchorPlan.phraseAnchorPlans.flatMap((phrase) => phrase.anchorDirectives);
+    const plannedNct = directives.filter((directive) => directive.kind === "planned-nct");
+    expect(plannedNct.length).toBeGreaterThan(0);
+    const candidate = variant.generationResult.candidates.find((item) => Object.values(item.generatedEventsByTrack).flat()
+      .some((event) => event.kind === "note" && event.source === "planned-nct"));
+    if (!candidate) throw new Error("fixture candidate with a planned NCT unavailable");
+    const targets = canonicalLockTargets({ project, intentPlan: variant.intentPlan, activityPlan: variant.activityPlan, anchorPlan: variant.anchorPlan, candidate });
+
+    const anchorTargets = targets.filter((target): target is Extract<CanonicalLockTarget, { readonly stage: "anchor" }> => target.stage === "anchor");
+    expect(anchorTargets.every((target) => target.directive.kind === "chord-tone")).toBe(true);
+    expect(anchorTargets).toHaveLength(directives.filter((directive) => directive.kind === "chord-tone").length);
+    for (const directive of plannedNct) {
+      expect(anchorTargets.some((target) => target.directive.id === directive.id)).toBe(false);
+      expect(targets.some((target) => target.key.includes(directive.id))).toBe(false);
+    }
+    expect(new Set(anchorTargets.map((target) => target.key)).size).toBe(anchorTargets.length);
+
+    const nctNotes = Object.entries(candidate.generatedEventsByTrack).flatMap(([trackPlanId, events]) => events.flatMap((event) =>
+      event.kind === "note" && event.source === "planned-nct" ? [{ trackPlanId, event }] : []));
+    expect(nctNotes.length).toBeGreaterThan(0);
+    const { trackPlanId, event } = nctNotes[0];
+    const pitchTarget = targets.find((target) => target.stage === "solver" && target.key.endsWith(`:${event.id}`));
+    if (!pitchTarget || pitchTarget.kind !== "pitch") throw new Error("the planned NCT note has no solver pitch target");
+    expect(pitchTarget.defaultPitch).toEqual(event.pitch);
+    const lock = lockFromCanonicalTarget({ presetId: "standard", target: pitchTarget, ordinal: targets.indexOf(pitchTarget) });
+    expect(lock).toMatchObject({ kind: "pitch", trackPlanId, position: event.range.start, pitch: event.pitch });
+
+    const regenerated = await generateProjectVariant(replaceStageLocks(project, "standard", "solver", [lock]), "standard");
+    expect(regenerated.status).not.toBe("blocked");
+    if (regenerated.status === "blocked") return;
+    const next = regenerated.project.variants.standard;
+    if (!next || next.lifecycle !== "generation-attempted") throw new Error("missing regenerated variant");
+    expect(next.generationResult.candidates.some((item) => (item.generatedEventsByTrack[trackPlanId] ?? []).some((item2) =>
+      item2.kind === "note" && item2.source === "planned-nct" && comparePositions(item2.range.start, event.range.start) === 0
+      && item2.pitch.step === event.pitch.step && item2.pitch.alter === event.pitch.alter && item2.pitch.octave === event.pitch.octave))).toBe(true);
   });
 });
 
@@ -716,6 +781,63 @@ describe("candidate-bound edits and EditedArrangementSnapshot", () => {
     const tied = await materializeEditedArrangement({ lifecycleInput, intentPlan: variant.intentPlan, activityPlan: variant.activityPlan, anchorPlan: variant.anchorPlan, candidate, edits: [setTie] });
     expect(tied.status).toBe("blocked");
     if (tied.status === "blocked") expect(tied.diagnostics[0]?.details).toMatchObject({ reason: "tie-structure" });
+  });
+
+  it("treats a planned-NCT note as a generated non-chord tone in snapshots (design §7.5, D33)", async () => {
+    const { project } = await generatedProject();
+    const variant = project.variants.standard;
+    if (!variant || variant.lifecycle !== "generation-attempted") throw new Error("missing generated variant");
+    const candidate = variant.generationResult.candidates.find((item) => Object.keys(item.generatedEventsByTrack).length === 1
+      && Object.values(item.generatedEventsByTrack).flat().some((event) => event.kind === "note" && event.source === "planned-nct"))!;
+    expect(candidate).toBeDefined();
+    const nct = Object.values(candidate.generatedEventsByTrack).flat().find((event) => event.kind === "note" && event.source === "planned-nct")!;
+    if (nct.kind !== "note") throw new Error("unreachable");
+    expect(candidate.metrics.plannedNctResolution).toMatchObject({ numerator: 1, denominator: 1 });
+    const lifecycleInput = await (await import("./workspace")).wagInputFromProject(project, "standard");
+    const materialize = (edit: ArrangementOutputEdit) => materializeEditedArrangement({
+      lifecycleInput, intentPlan: variant.intentPlan, activityPlan: variant.activityPlan, anchorPlan: variant.anchorPlan, candidate, edits: [edit],
+    });
+    const base = { presetId: "standard", baseCandidateId: candidate.id, baseCandidateDigest: candidate.contentDigest } as const;
+
+    // A non-pitch edit keeps the generated-NCT identity: the snapshot stays valid and the NCT stays outside the chord-tone population.
+    const setTie = await materialize({ ...base, id: outputEditId("standard", candidate.contentDigest, 40), kind: "set-tie", editOrdinal: 40, eventId: nct.id, tieStart: false, tieStop: false });
+    expect(setTie.status).toBe("complete");
+    if (setTie.status !== "complete") return;
+    expect(setTie.snapshot.status).toBe("valid");
+    expect(setTie.snapshot.generatedHarmonyTracks.flatMap((track) => track.events).find((event) => event.id === nct.id)).toMatchObject({ kind: "note", source: "user-edit", originDirectiveId: nct.originDirectiveId });
+    expect(setTie.snapshot.metrics.sourceChordRespect).toEqual(candidate.metrics.sourceChordRespect);
+    expect(setTie.snapshot.metrics.plannedNctResolution).toEqual(candidate.metrics.plannedNctResolution);
+
+    // A user pitch that is no longer the Anchor-owned NCT pitch class must be a chord tone.
+    const retuned = await materialize({ ...base, id: outputEditId("standard", candidate.contentDigest, 41), kind: "replace-pitch", editOrdinal: 41, eventId: nct.id, pitch: pitch("A", 4, 1) });
+    expect(retuned.status).toBe("complete");
+    if (retuned.status !== "complete") return;
+    expect(retuned.snapshot.status).toBe("invalid");
+    expect(retuned.snapshot.validationDiagnostics.map((diagnostic) => diagnostic.code)).toContain("GENERATED_CHORD_ROLE_CONFLICT");
+
+    // The NCT note cannot be turned into a rest: its directive is required Anchor provenance.
+    const removed = await materialize({ ...base, id: outputEditId("standard", candidate.contentDigest, 42), kind: "replace-event", editOrdinal: 42, oldEventId: nct.id, replacement: { kind: "rest" } });
+    expect(removed.status).toBe("blocked");
+    if (removed.status === "blocked") expect(removed.diagnostics[0]?.details).toMatchObject({ reason: "required-anchor-provenance" });
+  });
+
+  it("rederives the metrics of a candidate with generated NCT exactly, so project integrity holds (design §7.4, D30)", async () => {
+    const { project } = await generatedProject();
+    const variant = project.variants.standard;
+    if (!variant || variant.lifecycle !== "generation-attempted") throw new Error("missing generated variant");
+    expect(variant.anchorPlan.phraseAnchorPlans.flatMap((phrase) => phrase.nctPlans).length).toBeGreaterThan(0);
+    let candidatesWithNct = 0;
+    for (const candidate of variant.generationResult.candidates.filter((item) => Object.keys(item.generatedEventsByTrack).length > 0)) {
+      const notes = Object.values(candidate.generatedEventsByTrack).flat().filter((event) => event.kind === "note");
+      const anchorNotes = notes.filter((event) => event.kind === "note" && event.source === "anchor").length;
+      expect(candidate.metrics.sourceChordRespect).toMatchObject({ numerator: anchorNotes, denominator: anchorNotes });
+      if (notes.length > anchorNotes) candidatesWithNct += 1;
+      const nctPlans = variant.anchorPlan.phraseAnchorPlans.flatMap((phrase) => phrase.nctPlans)
+        .filter((plan) => candidate.generatedEventsByTrack[plan.trackPlanId] !== undefined).length;
+      expect(candidate.metrics.plannedNctResolution).toMatchObject({ numerator: nctPlans, denominator: nctPlans });
+    }
+    expect(candidatesWithNct).toBeGreaterThan(0);
+    expect(await validateHarmonyProject(project, await loadProductExecutionRegistry())).toMatchObject({ status: "complete", diagnostics: [] });
   });
 
   it("validates illegal edited chord tones from actual pitches and recomputes all metrics", async () => {

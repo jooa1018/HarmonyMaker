@@ -5,7 +5,7 @@ HarmonyMaker는 멜로디, 확인된 코드, 곡 구조, 실제 가수 음역을
 ## 현재 repository 상태
 
 - Segment A — authority 및 persistence/object-store substrate 결정: 구현 완료
-- Segment B — frozen WAG v1.0.1 결정적 편곡 lifecycle: 구현 완료
+- Segment B — frozen WAG v1.1.0 결정적 편곡 lifecycle: 구현 완료
 - Segment C — Product Core: 구현 완료
 - Segment D — provider-neutral OMR Core 및 PostgreSQL/S3 substrate: 구현 완료
 - Ultra whole-repository discovery: 완료 (`d81d7dfb3f749a78cb2ebac45b8319dd865598a8`)
@@ -20,7 +20,7 @@ Product Core는 다음 authority를 한 프로젝트 lifecycle로 연결합니�
 
 - MusicXML 및 안전한 MXL 가져오기, exact Fraction timing, pickup/incomplete measure, measure별 4/4·6/8 meter와 tempo 보존
 - Quick Review의 Lead part/staff/voice 선택, key·tempo·chord·section·verse·performer range·rights 확인
-- frozen WAG v1.0.1 Intent → Activity → Anchor → Solver → assembly → Validator pipeline과 결정적 Candidate 선택
+- frozen WAG v1.1.0 Intent → Activity → Anchor → Solver → assembly → Validator pipeline과 결정적 Candidate 선택
 - immutable OutputEdit revision 및 current materializer/Validator/metrics/diagnostic authority로 재검증되는 EditedArrangementSnapshot
 - project-keyed IndexedDB 저장, project export/import, score projection, ABC/MusicXML export, deterministic playback/accompaniment
 - rights-gated PracticeShare URL/서버 저장, anonymous session·CSRF·quota·idempotency·owner delete 기반

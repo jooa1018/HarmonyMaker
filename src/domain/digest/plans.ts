@@ -162,6 +162,15 @@ function directiveProjection(
   };
 }
 
+/** Anchor-owned semantic tone of a generated passing/neighbour NCT (WAG v1.1). Raw plan ids are never projected. */
+function generatedNctProjection(nct: Extract<NonChordTonePlan, { readonly kind: "passing" | "neighbor" }>): object {
+  return {
+    vocabulary: nct.vocabulary,
+    pitchClass: { step: nct.pitchClass.step, alter: nct.pitchClass.alter },
+    leadIntervalClass: nct.leadIntervalClass,
+  };
+}
+
 function nctProjection(
   nct: NonChordTonePlan,
   directiveOrdinalById: Readonly<Record<string, number>>,
@@ -178,7 +187,7 @@ function nctProjection(
     resolutionDeadline: nct.resolutionDeadline,
   };
   return nct.kind === "passing" || nct.kind === "neighbor"
-    ? { ...common, direction: nct.direction }
+    ? { ...common, direction: nct.direction, ...generatedNctProjection(nct) }
     : nct.kind === "suspension"
       ? { ...common, resolutionDirection: nct.resolutionDirection }
       : common;
@@ -257,7 +266,7 @@ function canonicalAnchorPhrase(
       resolutionDeadline: nct.resolutionDeadline,
     };
     return nct.kind === "passing" || nct.kind === "neighbor"
-      ? { ...common, direction: nct.direction }
+      ? { ...common, direction: nct.direction, ...generatedNctProjection(nct) }
       : nct.kind === "suspension"
         ? { ...common, resolutionDirection: nct.resolutionDirection }
         : common;

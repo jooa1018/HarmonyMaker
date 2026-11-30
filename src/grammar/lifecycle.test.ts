@@ -19,6 +19,10 @@ import {
   prepareWagLifecycle,
   primaryPulseAt,
 } from "./lifecycle";
+import { buildRegressionInput } from "./regression/build-input";
+import { REGRESSION_CONFIGS, type RegressionSong } from "./regression/songs";
+import { executeWagSegmentB } from "./segment-b";
+import { solveWagLocally } from "./solver";
 
 const noLocks: VariantStageLocks = { intent: [], activity: [], anchor: [], solver: [] };
 
@@ -45,7 +49,7 @@ describe("Segment B fixture materialization", () => {
   });
 });
 
-describe("WAG v1.0.1 Intent lifecycle", () => {
+describe("WAG v1.1 Intent lifecycle", () => {
   it("blocks stale Source/config semantics and invalid stage-lock scope before planning", async () => {
     const base = await createWagFixtureInput({ generatedRanges: [{ low: pitch("D", 4), high: pitch("C", 6) }], maxHarmonyTracks: 1 });
     const staleSource = {
@@ -177,7 +181,7 @@ describe("WAG v1.0.1 Intent lifecycle", () => {
   });
 });
 
-describe("WAG v1.0.1 Activity lifecycle", () => {
+describe("WAG v1.1 Activity lifecycle", () => {
   it("owns only rest versus independent-note and retains no pitch or tone", async () => {
     const input = await createWagFixtureInput({ generatedRanges: [{ low: pitch("D", 4), high: pitch("C", 6) }], maxHarmonyTracks: 1 });
     const intent = await planWagIntent(input);
@@ -353,5 +357,117 @@ describe("WAG v1.0.1 Activity lifecycle", () => {
     if (rejectedAnchor.status === "blocked") {
       expect(rejectedAnchor.diagnostics).toEqual([expect.objectContaining({ code: "ALGORITHM_CONFIG_MISMATCH" })]);
     }
+  });
+});
+
+describe("WAG v1.1 phrase planning in the lifecycle stages", () => {
+  const upperRange = { low: pitch("D", 4), high: pitch("C", 6) };
+  const lowerRange = { low: pitch("C", 2), high: pitch("B", 3) };
+
+  async function runStages(input: Awaited<ReturnType<typeof createWagFixtureInput>>) {
+    const intent = await planWagIntent(input);
+    if (intent.status !== "complete") throw new Error("intent failed");
+    const activity = await planWagActivity(input, intent.value);
+    if (activity.status !== "complete") throw new Error("activity failed");
+    const anchor = await planWagAnchor(input, intent.value, activity.value);
+    if (anchor.status !== "complete") throw new Error("anchor failed");
+    return { intent: intent.value, activity: activity.value, anchor: anchor.value };
+  }
+
+  it("scores the role preview with the standalone plan cost of every track (design §3.1, D19)", async () => {
+    const input = await createWagFixtureInput({ presetId: "standard", maxHarmonyTracks: 2, generatedRanges: [upperRange, lowerRange] });
+    const intent = await planWagIntent(input);
+    if (intent.status !== "complete") throw new Error("intent failed");
+    const trace = intent.value.grammarTrace?.candidatesByPhraseId[intent.value.phraseIntents[0].phraseId] ?? [];
+    expect(trace).toHaveLength(2);
+    // Upper E4 F4* G4 C5 (cost 29) and Lower E3 F3* G3 E3 (cost 12), both planned without conditioning.
+    expect(trace.find((entry) => entry.eligible)?.score).toBe(41);
+    expect(trace.every((entry) => Number.isSafeInteger(entry.score) && entry.score >= 0)).toBe(true);
+  });
+
+  it("emits chord-tone and planned-nct directives with the NonChordTonePlan of design §2.11 example 1", async () => {
+    const { input } = await materializeSegmentBFixture("hm-original-lead-nct-passing-v0");
+    const { anchor } = await runStages(input);
+    const phrase = anchor.phraseAnchorPlans[0];
+    expect(phrase.anchorDirectives.map((directive) => directive.kind)).toEqual(["chord-tone", "planned-nct", "chord-tone"]);
+    expect(phrase.anchorDirectives[0]).toMatchObject({ kind: "chord-tone", selectedTone: { degree: 3, alteration: 0, role: "third", origin: "quality" } });
+    expect(phrase.anchorDirectives[2]).toMatchObject({ kind: "chord-tone", selectedTone: { degree: 5 } });
+    expect(phrase.nctPlans).toEqual([{
+      id: "nct:simple:0:1:0:1/1:passing",
+      trackPlanId: "track:h1",
+      position: { performanceMeasureIndex: 0, offset: fraction(1) },
+      contextChordSpanId: input.effectiveChordTimeline.spans[0].id,
+      targetChordSpanId: input.effectiveChordTimeline.spans[0].id,
+      resolutionDirectiveId: phrase.anchorDirectives[2].id,
+      resolutionDeadline: { performanceMeasureIndex: 0, offset: fraction(2) },
+      kind: "passing",
+      preparationDirectiveId: phrase.anchorDirectives[0].id,
+      direction: "up",
+      vocabulary: "lead-parallel",
+      pitchClass: { step: "F", alter: 0 },
+      leadIntervalClass: 3,
+    }]);
+    expect(phrase.anchorDirectives[1]).toEqual({
+      kind: "planned-nct", id: expect.any(String), trackPlanId: "track:h1", position: { performanceMeasureIndex: 0, offset: fraction(1) },
+      contextChordSpanId: input.effectiveChordTimeline.spans[0].id, nctPlanId: "nct:simple:0:1:0:1/1:passing",
+    });
+  });
+
+  it("orders directive ordinals by track ordinal even when the Upper-role track is track 2 and is planned first", async () => {
+    const input = await createWagFixtureInput({ presetId: "standard", maxHarmonyTracks: 2, generatedRanges: [lowerRange, upperRange] });
+    const { intent, anchor } = await runStages(input);
+    expect(intent.phraseIntents[0].trackRoles).toEqual([
+      expect.objectContaining({ trackPlanId: "track:h1", placementRole: "lower" }),
+      expect.objectContaining({ trackPlanId: "track:h2", placementRole: "upper" }),
+    ]);
+    const directives = anchor.phraseAnchorPlans[0].anchorDirectives;
+    expect(directives.map((directive) => directive.trackPlanId)).toEqual(["track:h1", "track:h1", "track:h1", "track:h1", "track:h2", "track:h2", "track:h2", "track:h2"]);
+    expect(directives.map((directive) => Number(directive.id.split(":").at(-1)))).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    const solved = await solveWagLocally(input, intent, (await runStages(input)).activity, anchor);
+    expect(solved.status).toBe("complete");
+    if (solved.status !== "complete") return;
+    const names = (index: number) => solved.value.tracks[index].decisions.map((decision) =>
+      decision.selectedPitch ? `${decision.selectedPitch.step}${decision.selectedPitch.octave}${decision.candidateKind === "CHORD_TONE" ? "" : "*"}` : "-").join(" ");
+    // The lower track (conditioned on the upper track) and the upper track are the same lines as when the tracks are swapped.
+    expect(names(0)).toBe("G3 G3 G3 E3");
+    expect(names(1)).toBe("E4 F4* G4 C5");
+  });
+
+  it("splits Activity and Anchor at a lock boundary without rest-repairing the lattice", async () => {
+    const base = await createWagFixtureInput({ presetId: "simple", maxHarmonyTracks: 1, generatedRanges: [upperRange] });
+    const restRange = musicalRange(
+      { performanceMeasureIndex: 0, offset: fraction(1) },
+      { performanceMeasureIndex: 0, offset: fraction(2) },
+    );
+    const lock: ActivityLock = { id: "lk:simple:activity:rest:run", kind: "activity", presetId: "simple", phraseId: base.source.phraseRegions[0].id, trackPlanId: "track:h1", range: restRange, activity: { state: "rest" } };
+    const { anchor, activity } = await runStages({ ...base, locks: { ...noLocks, activity: [lock] } });
+    // The rest splits the run: the NCT candidate at beat 2 disappears and the planner never sounds across the rest.
+    expect(anchor.phraseAnchorPlans[0].nctPlans).toEqual([]);
+    expect(anchor.phraseAnchorPlans[0].anchorDirectives).toHaveLength(3);
+    expect(activity.phraseActivityPlans[0].activitySpans.map((span) => span.activity.state)).toEqual(["independent-note", "rest", "independent-note"]);
+  });
+});
+
+describe("WAG v1.1 phrase-entry continuity (design §2.6.4, D6)", () => {
+  const sopranoOnly = REGRESSION_CONFIGS[2];
+
+  async function secondPhraseFirstPitch(measures: readonly string[]): Promise<string> {
+    const song: RegressionSong = { name: "entry", key: { step: "C", alter: 0, mode: "major" }, measures, chords: ["C", "C"], phrases: [[0, 1], [1, 2]] };
+    const input = await buildRegressionInput(song, sopranoOnly, "standard");
+    const run = await executeWagSegmentB(input);
+    if (run.status === "blocked") throw new Error(`blocked at ${run.stage}`);
+    const decision = run.generation.marginals[0].track.decisions.filter((entry) => entry.selectedPitch).at(-1)?.selectedPitch;
+    if (!decision) throw new Error("no sounding decision");
+    return `${decision.step}${decision.octave}`;
+  }
+
+  it("lets a sounding adjacent last decision of the previous phrase pull the next phrase's first pitch toward it", async () => {
+    // Phrase 1 holds the Lead on G4, so the upper line sits on E5 (a major sixth). Over the Lead C4 the standalone best is E4
+    // (cost 0), but the 12-semitone phrase-entry leap costs more than the E5 compound-distance cost, so phrase 2 starts on E5.
+    expect(await secondPhraseFirstPitch(["G4 G4 G4 G4", "C4:4"])).toBe("E5");
+  });
+
+  it("applies no entry cost when the previous phrase did not sound at its end", async () => {
+    expect(await secondPhraseFirstPitch(["r:4", "C4:4"])).toBe("E4");
   });
 });

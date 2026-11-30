@@ -1,5 +1,7 @@
 # HarmonyMaker v0 implementation handoff
 
+> 이 문서의 `KEEP_WAG_V1_0_1`과 v1.0.1 hash는 역사 기록이며, 현재 권위는 WAG 1.1.0이다(설계: `docs/implementation/WAG_v1.1_PHRASE_PLANNING_DESIGN.md`). 아래 본문은 역사 증거로 수정하지 않는다.
+
 ## Accepted implementation boundary
 
 HarmonyMaker v0 implementation Segments A–D are complete in-repository at Segment D code checkpoint `713a5d02f1091df9d273ef16f4fb5eb7108561fc`, with test-only CI-stabilization checkpoint `6834f1f2df7733785bd99724be5697244dd7d4b9`, descended exactly from the accepted Segment C handoff-inclusive base `bfadfad1d4bc04e11d348c1270976802a1dc4acc` on `codex/harmonymaker-v0-segment-d`.

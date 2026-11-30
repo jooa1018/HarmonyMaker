@@ -13,7 +13,7 @@ const endpoints: readonly HarmonyAnchorDirective[] = [
   { kind: "chord-tone", id: "ad:resolution-a", trackPlanId: "track:h1", position: at(2), chordSpanId: "pcs:1", selectedTone: tone },
   { kind: "chord-tone", id: "ad:resolution-b", trackPlanId: "track:h1", position: at(5, 2), chordSpanId: "pcs:1", selectedTone: tone },
 ];
-const nct: NonChordTonePlan = { id: "nct:0", kind: "passing", trackPlanId: "track:h1", position: at(1), contextChordSpanId: "pcs:0", targetChordSpanId: "pcs:1", preparationDirectiveId: "ad:prep-a", resolutionDirectiveId: "ad:resolution-a", resolutionDeadline: at(3), direction: "up" };
+const nct: NonChordTonePlan = { id: "nct:0", kind: "passing", trackPlanId: "track:h1", position: at(1), contextChordSpanId: "pcs:0", targetChordSpanId: "pcs:1", preparationDirectiveId: "ad:prep-a", resolutionDirectiveId: "ad:resolution-a", resolutionDeadline: at(3), direction: "up", vocabulary: "lead-parallel", pitchClass: { step: "F", alter: 0 }, leadIntervalClass: 3 };
 const planned: HarmonyAnchorDirective = { kind: "planned-nct", id: "ad:planned", trackPlanId: "track:h1", position: at(1), contextChordSpanId: "pcs:0", nctPlanId: "nct:0" };
 const plan: ArrangementAnchorPlan = {
   stage: "anchor-realized", presetId: "standard", activityPlanDigest: digest, anchorInputDigest: digest, anchorPlannerVersion: "anchor-v1", anchorPlannerConfigDigest: digest, diagnosticRegistryVersion: "diag-v1", diagnosticRegistryDigest: digest, sourceLeadAtomizationDigest: digest, effectiveConfigDigest: digest, presetProfileDigest: digest,
@@ -31,6 +31,20 @@ describe("canonical Anchor Plan graph projection", () => {
   it("changes when the NCT endpoint graph linkage changes", async () => {
     const changed = { ...plan, phraseAnchorPlans: [{ ...plan.phraseAnchorPlans[0], nctPlans: [{ ...nct, preparationDirectiveId: "ad:prep-b", resolutionDirectiveId: "ad:resolution-b" }] }] };
     expect(await digestAnchorPlan(changed, ordinals)).not.toBe(await digestAnchorPlan(plan, ordinals));
+  });
+
+  it("changes when an Anchor-owned generated NCT tone field changes", async () => {
+    const baseline = await digestAnchorPlan(plan, ordinals);
+    const withNct = (changes: Partial<Extract<NonChordTonePlan, { readonly kind: "passing" | "neighbor" }>>) => ({
+      ...plan, phraseAnchorPlans: [{ ...plan.phraseAnchorPlans[0], nctPlans: [{ ...nct, ...changes } as NonChordTonePlan] }],
+    });
+    const digests = await Promise.all([
+      digestAnchorPlan(withNct({ vocabulary: "colour-parallel" }), ordinals),
+      digestAnchorPlan(withNct({ pitchClass: { step: "B", alter: 0 } }), ordinals),
+      digestAnchorPlan(withNct({ pitchClass: { step: "F", alter: 1 } }), ordinals),
+      digestAnchorPlan(withNct({ leadIntervalClass: 6 }), ordinals),
+    ]);
+    expect(new Set([baseline, ...digests]).size).toBe(5);
   });
 
   it("blocks dangling, cross-track, cross-phrase, and position-mismatched links", async () => {

@@ -1,4 +1,5 @@
 import { APPLICATION_ALGORITHM_VERSION_REGISTRY } from "../app/algorithm-version-registry";
+import type { ChordToneSpec } from "../domain/chord/model";
 import { resolveEffectiveArrangementConfig, type EffectiveArrangementConfig, type UserArrangementCaps } from "../domain/config";
 import { createDiagnostics, type Diagnostic, type DiagnosticCode } from "../domain/diagnostics";
 import {
@@ -31,6 +32,7 @@ import {
   phraseAnchorPlanId,
   phraseIntentId,
   anchorDirectiveId,
+  nctPlanId,
   sectionIntentId,
   trackRoleSegmentId,
   voiceActivitySpanId,
@@ -42,7 +44,9 @@ import type {
   ArrangementAnchorPlan,
   ArrangementIntentPlan,
   AssignedHarmonyTrackContext,
+  HarmonyAnchorDirective,
   LocalRestDecisionEvidence,
+  NonChordTonePlan,
   PhraseActivityPlan,
   PhraseAnchorPlan,
   PhraseArrangementIntent,
@@ -64,7 +68,7 @@ import {
   type VocalTrackPlan,
 } from "../domain/performer";
 import { containsPitch, pitchMidiNumber, type SpelledPitch } from "../domain/pitch";
-import { basisPoints, durationRate, extendedCountRate } from "../domain/rates";
+import { basisPoints, costUnit, durationRate, extendedCountRate } from "../domain/rates";
 import { atomizeSourceLead, type SourceLeadAtomization, type TimelineAtom } from "../domain/source/atomization";
 import type {
   PhraseRegion,
@@ -82,11 +86,26 @@ import {
 } from "../domain/time";
 import { loadFrozenWagAuthority, type LoadedFrozenWagAuthority } from "./authority";
 import {
-  selectLocalHarmonyDecision,
-  type LocalDecisionTrigger,
-  type LocalHarmonyDecisionContext,
-  type LocalSelectionResult,
-} from "./local-selection";
+  chordToneCandidates,
+  classifyNct,
+  decisionTiming,
+  planRun,
+  reachability,
+  type CandidateFilter,
+  type PlannerCandidate,
+  type PlannerDecision,
+  type ReachabilityDecision,
+  type ReachabilityOutcome,
+  type RunInput,
+} from "./phrase-planner";
+import { loadPhrasePlannerConfig, type PhrasePlannerConfig } from "./phrase-planner-config";
+
+export type LocalDecisionTrigger =
+  | "LEAD_ATTACK"
+  | "CANONICAL_CHORD_BOUNDARY"
+  | "CANONICAL_PHRASE_BOUNDARY"
+  | "CANONICAL_SECTION_BOUNDARY"
+  | "STAGE_LOCK_BOUNDARY";
 
 const EMPTY_LOCKS: VariantStageLocks = Object.freeze({ intent: [], activity: [], anchor: [], solver: [] });
 export interface WagLifecycleInput {
@@ -122,6 +141,8 @@ export interface PreparedWagLifecycle {
   readonly input: WagLifecycleInput;
   readonly authority: LoadedFrozenWagAuthority;
   readonly locks: VariantStageLocks;
+  /** Typed view of the frozen WAG v1.1 phrase-planner constants (cost tables, generated-NCT policy, pair terms). */
+  readonly plannerConfig: PhrasePlannerConfig;
   readonly ordinals: PlanOrdinalRegistry;
   readonly assignedTracks: readonly PreparedAssignedTrack[];
   readonly sections: readonly SectionOccurrence[];
@@ -140,9 +161,10 @@ interface PreviewSummary {
   readonly localRestDurationBp: number;
   readonly hardOnlyRangeDurationBp: number;
   readonly preferredMissDurationBp: number;
-  readonly preferredLeapExcessSemitoneSum: number;
-  readonly totalMotionSemitones: number;
+  readonly standalonePlanCostSum: number;
   readonly roleChangeCount: number;
+  /** Last sounding pitch of every track of the mapping, for the next phrase's entry continuity. */
+  readonly tails: ReadonlyMap<string, PhraseTail>;
 }
 
 interface PreparedAssignedTrackRole extends PreparedAssignedTrack {
@@ -330,6 +352,7 @@ export async function prepareWagLifecycle(input: WagLifecycleInput): Promise<
   | { readonly status: "blocked"; readonly diagnostics: readonly Diagnostic[] }
 > {
   const authority = await loadFrozenWagAuthority();
+  const plannerConfig = await loadPhrasePlannerConfig();
   const rawDiagnostics = structuralDiagnostics(input);
   if (input.effectiveConfig.presetProfileVersion !== authority.presetProfiles.presetProfileVersion
     || input.effectiveConfig.presetProfileDigest !== authority.presetProfiles.presetProfileDigest
@@ -426,6 +449,7 @@ export async function prepareWagLifecycle(input: WagLifecycleInput): Promise<
       input,
       authority,
       locks: input.locks ?? EMPTY_LOCKS,
+      plannerConfig,
       ordinals: createOrdinals(input),
       assignedTracks,
       sections,
@@ -503,43 +527,241 @@ export function localDecisionsForPhrase(
   return decisions.sort((left, right) => compareRanges(left.range, right.range));
 }
 
-export function localContext(
-  prepared: PreparedWagLifecycle,
-  decision: WagLocalDecision,
-  trackPlanId: string,
-  placementRole: VocalPlacementRole,
-  previousSoundingPitch: SpelledPitch | undefined,
-  continuityState: "continuous" | "reentry" | "initial",
-): LocalHarmonyDecisionContext {
-  if (!decision.atom.pitch || !decision.chordSpan) throw new RangeError("local decision is not sounding/chord-eligible");
-  return {
-    phraseId: decision.phrase.id,
-    trackPlanId,
-    placementRole,
-    sourceLeadAtomizationDigest: prepared.input.sourceLeadAtomization.digest,
-    leadAtomId: decision.atom.id,
-    exactRange: decision.range,
-    chordSpanId: decision.chordSpan.id,
-    leadPitch: decision.atom.pitch,
-    trigger: decision.trigger,
-    lyricOnset: decision.lyricOnset,
-    ...(previousSoundingPitch ? { previousSoundingPitch } : {}),
-    continuityState,
-  };
-}
-
 function isChordEligible(decision: WagLocalDecision): decision is WagLocalDecision & {
   chordSpan: PerformanceChordSpan & { readonly parseResult: Extract<PerformanceChordSpan["parseResult"], { readonly status: "ok" }> };
 } {
   return decision.atom.pitch !== null && decision.chordSpan?.parseResult.status === "ok";
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Phrase planning glue (WAG v1.1, design §2.7, §3.1, §3.3, §3.5). Builds the planner inputs of one track in one
+// phrase from the stage state and runs the exact run DP of `phrase-planner.ts`. It is shared by the Intent role
+// preview, the Anchor stage, and the Solver (Anchor re-derivation and the tone-restricted octave DP).
+
+/** Pitch and end position of the last sounding decision of a track in a phrase (phrase-entry continuity, §2.6.4). */
+export interface PhraseTail {
+  readonly pitch: SpelledPitch;
+  readonly end: MusicalPosition;
+}
+
+/** One planned decision of a run: the chosen candidate and the DP costs that led to it. */
+export interface PlannedNode {
+  readonly candidate: PlannerCandidate;
+  readonly nodeCost: number;
+  readonly incomingTransitionCost: number;
+  /** Candidates of the decision's lattice layer before Solver restrictions. */
+  readonly candidateCount: number;
+}
+
+export interface TrackPhraseFailure {
+  /** First and last grid index of the run that has no legal path. */
+  readonly start: number;
+  readonly end: number;
+  /** The run has a legal path once the relaxable locks (spec.relaxOnFailure) are removed. */
+  readonly feasibleWithoutLocks: boolean;
+}
+
+export interface TrackPhrasePlan {
+  /** Per grid decision: the planned node of a sounding decision of a feasible run. */
+  readonly nodes: readonly (PlannedNode | undefined)[];
+  readonly failures: readonly TrackPhraseFailure[];
+  /** Sum of the run costs (entry cost included) of the feasible runs. */
+  readonly costSum: number;
+  readonly tail?: PhraseTail;
+}
+
+export interface TrackPhraseSpec {
+  readonly trackPlanId: string;
+  readonly role: VocalPlacementRole;
+  readonly performer: PerformerProfile;
+  /** Activity result per grid decision. */
+  readonly sounding: readonly boolean[];
+  /** Planner decision per grid decision (defined wherever the decision is chord-eligible). */
+  readonly planner: readonly (PlannerDecision | undefined)[];
+  /** Anchor `anchor-chord-tone` locks per grid decision. */
+  readonly anchorToneLocks?: readonly (ChordToneSpec | undefined)[];
+  /** Solver PitchLocks per grid decision. */
+  readonly pitchLocks?: readonly (SpelledPitch | undefined)[];
+  /** Solver tone restriction per grid decision (original candidate ordinals are kept). */
+  readonly restrict?: readonly (CandidateFilter | undefined)[];
+  /** Which locks to drop to tell a lock-induced failure from a structural one. */
+  readonly relaxOnFailure?: "anchor-locks" | "pitch-locks";
+}
+
+function emptyTrackPhrasePlan(length: number): TrackPhrasePlan {
+  return { nodes: Array.from({ length }, () => undefined), failures: [], costSum: 0 };
+}
+
+function plannerDecisionFor(prepared: PreparedWagLifecycle, decision: WagLocalDecision): PlannerDecision | undefined {
+  if (!isChordEligible(decision)) return undefined;
+  const occurrence = prepared.input.source.performanceSequence.occurrences[decision.range.start.performanceMeasureIndex];
+  const measure = occurrence ? prepared.sourceMeasureById[occurrence.sourceMeasureId] : undefined;
+  if (!measure) throw new RangeError("UNSUPPORTED_METER");
+  const timing = decisionTiming(prepared.plannerConfig, {
+    meter: measure.time,
+    offset: decision.range.start.offset,
+    duration: rangeDuration(decision.range, prepared.measureDurations),
+    pulse: primaryPulseAt(prepared, decision.range.start),
+  });
+  const lead = decision.atom.pitch as SpelledPitch;
+  return {
+    lead,
+    leadMidi: pitchMidiNumber(lead),
+    chord: decision.chordSpan.parseResult.chord,
+    key: measure.key ?? prepared.input.source.defaultKey,
+    weight: timing.weight,
+    strong: timing.strong,
+    shortEnough: timing.shortEnough,
+  };
+}
+
+function plannerDecisionsFor(prepared: PreparedWagLifecycle, decisions: readonly WagLocalDecision[]): readonly (PlannerDecision | undefined)[] {
+  return decisions.map((decision) => plannerDecisionFor(prepared, decision));
+}
+
+/** Maximal runs of sounding decisions that follow each other without a gap (design §2.2). */
+function soundingRuns(
+  decisions: readonly WagLocalDecision[],
+  sounding: readonly boolean[],
+): readonly { readonly start: number; readonly end: number }[] {
+  const runs: { start: number; end: number }[] = [];
+  let start = -1;
+  for (let index = 0; index < decisions.length; index += 1) {
+    if (!sounding[index]) {
+      if (start >= 0) runs.push({ start, end: index - 1 });
+      start = -1;
+      continue;
+    }
+    if (start >= 0 && !positionEqual(decisions[index - 1].range.end, decisions[index].range.start)) {
+      runs.push({ start, end: index - 1 });
+      start = -1;
+    }
+    if (start < 0) start = index;
+  }
+  if (start >= 0) runs.push({ start, end: decisions.length - 1 });
+  return runs;
+}
+
+/**
+ * Plans every run of one track in one phrase (design §2.7.1). `context.primary` conditions a lower-role track on
+ * the upper-role track path (design §2.8); `context.entryFrom` is the track's previous phrase tail (design §2.6.4).
+ */
+export function planTrackPhrase(
+  prepared: PreparedWagLifecycle,
+  grid: readonly WagLocalDecision[],
+  spec: TrackPhraseSpec,
+  context: { readonly primary?: readonly (number | null)[]; readonly entryFrom?: PhraseTail } = {},
+): TrackPhrasePlan {
+  const nodes: (PlannedNode | undefined)[] = grid.map(() => undefined);
+  const failures: TrackPhraseFailure[] = [];
+  let costSum = 0;
+  const lastSounding = spec.sounding.lastIndexOf(true);
+  for (const run of soundingRuns(grid, spec.sounding)) {
+    const input = (relaxed: boolean): RunInput => ({
+      decisions: Array.from({ length: run.end - run.start + 1 }, (_, offset): PlannerDecision => {
+        const index = run.start + offset;
+        const base = spec.planner[index];
+        if (!base) throw new RangeError("PHRASE_PLANNING_DECISION_MISSING");
+        const toneLock = relaxed && spec.relaxOnFailure === "anchor-locks" ? undefined : spec.anchorToneLocks?.[index];
+        const pitchLock = relaxed && spec.relaxOnFailure === "pitch-locks" ? undefined : spec.pitchLocks?.[index];
+        return { ...base, ...(toneLock ? { anchorToneLock: toneLock } : {}), ...(pitchLock ? { pitchLock } : {}) };
+      }),
+      role: spec.role,
+      performer: spec.performer,
+      profile: prepared.input.effectiveConfig,
+      config: prepared.plannerConfig,
+      ...(lastSounding >= run.start && lastSounding <= run.end ? { finalIndex: lastSounding - run.start } : {}),
+      ...(run.start === 0 && context.entryFrom && positionEqual(context.entryFrom.end, grid[0].range.start)
+        ? { entryFrom: context.entryFrom.pitch }
+        : {}),
+      ...(context.primary ? { primary: context.primary.slice(run.start, run.end + 1) } : {}),
+      ...(spec.restrict ? { restrict: spec.restrict.slice(run.start, run.end + 1) } : {}),
+    });
+    const plan = planRun(input(false));
+    if (plan === "infeasible") {
+      failures.push({
+        start: run.start,
+        end: run.end,
+        feasibleWithoutLocks: spec.relaxOnFailure !== undefined && planRun(input(true)) !== "infeasible",
+      });
+      continue;
+    }
+    costSum += plan.cost;
+    plan.path.forEach((candidate, offset) => {
+      nodes[run.start + offset] = {
+        candidate,
+        nodeCost: plan.nodeCosts[offset],
+        incomingTransitionCost: offset === 0 ? 0 : plan.transitionCosts[offset - 1],
+        candidateCount: plan.candidateCounts[offset],
+      };
+    });
+  }
+  let tailIndex = nodes.length - 1;
+  while (tailIndex >= 0 && nodes[tailIndex] === undefined) tailIndex -= 1;
+  return {
+    nodes,
+    failures,
+    costSum,
+    ...(tailIndex >= 0
+      ? { tail: { pitch: (nodes[tailIndex] as PlannedNode).candidate.pitch, end: grid[tailIndex].range.end } }
+      : {}),
+  };
+}
+
+/**
+ * Plans the tracks of one phrase. With `conditioned`, the upper-role track is planned first and the lower-role
+ * track is conditioned on its path (design §2.7.2); the result map is keyed by track plan ID.
+ */
+export function planPhraseTracks(
+  prepared: PreparedWagLifecycle,
+  grid: readonly WagLocalDecision[],
+  specs: readonly TrackPhraseSpec[],
+  tails: ReadonlyMap<string, PhraseTail>,
+  conditioned: boolean,
+): ReadonlyMap<string, TrackPhrasePlan> {
+  const pair = prepared.plannerConfig.pairConditioning;
+  const ordered = conditioned
+    ? [...specs].sort((left, right) => Number(left.role !== pair.primaryPlacementRole) - Number(right.role !== pair.primaryPlacementRole))
+    : specs;
+  const primarySpec = conditioned ? specs.find((spec) => spec.role === pair.primaryPlacementRole) : undefined;
+  const plans = new Map<string, TrackPhrasePlan>();
+  for (const spec of ordered) {
+    const primaryPlan = primarySpec && spec.role === pair.conditionedPlacementRole ? plans.get(primarySpec.trackPlanId) : undefined;
+    const entryFrom = tails.get(spec.trackPlanId);
+    plans.set(spec.trackPlanId, planTrackPhrase(prepared, grid, spec, {
+      ...(primaryPlan ? { primary: grid.map((_, index) => primaryPlan.nodes[index]?.candidate.midi ?? null) } : {}),
+      ...(entryFrom ? { entryFrom } : {}),
+    }));
+  }
+  return plans;
+}
+
+/** Replaces the phrase tails with the tails of the plans of the phrase just planned (tracks without a sound lose theirs). */
+function advanceTails(
+  tails: Map<string, PhraseTail>,
+  plans: ReadonlyMap<string, TrackPhrasePlan>,
+  trackPlanIds: readonly string[],
+): void {
+  for (const trackPlanId of trackPlanIds) {
+    const tail = plans.get(trackPlanId)?.tail;
+    if (tail) tails.set(trackPlanId, tail);
+    else tails.delete(trackPlanId);
+  }
+}
+
+/**
+ * Candidate track-role mappings of one phrase (WAG §8.2). With `singleTrackPlanId`, a one-track selection compares
+ * only that track's roles: the single harmony track of a song is fixed (see `lockedSingleTrackPlanId`).
+ */
 function roleHypotheses(
   prepared: PreparedWagLifecycle,
   phrase: PhraseRegion,
+  singleTrackPlanId?: string,
 ): readonly (readonly PreparedAssignedTrackRole[])[] {
-  const available = prepared.assignedTracks;
   const count = prepared.input.effectiveConfig.maxHarmonyTracks;
+  const available = count === 1 && singleTrackPlanId !== undefined
+    ? prepared.assignedTracks.filter((track) => track.trackPlan.id === singleTrackPlanId)
+    : prepared.assignedTracks;
   if (count === 0 || available.length === 0) return [];
   const hypotheses: PreparedAssignedTrackRole[][] = [];
   if (count === 1) {
@@ -561,6 +783,24 @@ function roleHypotheses(
     mapping.some((entry) => entry.trackPlan.id === lock.trackPlanId && entry.placementRole === lock.placementRole)));
 }
 
+/**
+ * The track a placement-role IntentLock fixes as the single harmony track of the song (WAG §8.2): the lock of the
+ * earliest phrase in performance order, lowest canonical track ordinal first. A later lock that names another
+ * track leaves its phrase without an eligible mapping (`TRACK_ROLE_CONFLICT`).
+ */
+function lockedSingleTrackPlanId(prepared: PreparedWagLifecycle): string | undefined {
+  for (const phrase of prepared.phrases) {
+    const lockedTrackPlanIds = new Set(prepared.locks.intent
+      .filter((lock): lock is PlacementRoleLock => lock.kind === "placement-role" && lock.phraseId === phrase.id)
+      .map((lock) => lock.trackPlanId));
+    const locked = prepared.assignedTracks
+      .filter((track) => lockedTrackPlanIds.has(track.trackPlan.id))
+      .sort((left, right) => left.trackPlan.canonicalOrdinal - right.trackPlan.canonicalOrdinal)[0];
+    if (locked) return locked.trackPlan.id;
+  }
+  return undefined;
+}
+
 function addDuration(left: Fraction, right: Fraction): Fraction {
   return addFractions(left, right);
 }
@@ -569,60 +809,59 @@ function bp(numerator: Fraction, denominator: Fraction): number {
   return durationRate(numerator, denominator).valueBp ?? 0;
 }
 
+interface PhrasePreviewGrid {
+  readonly decisions: readonly WagLocalDecision[];
+  readonly planner: readonly (PlannerDecision | undefined)[];
+}
+
 function evaluateRoleMapping(
   prepared: PreparedWagLifecycle,
-  phrase: PhraseRegion,
+  grid: PhrasePreviewGrid,
   mapping: readonly PreparedAssignedTrackRole[],
   previousRoleByTrack: Readonly<Record<string, VocalPlacementRole | undefined>>,
+  previousTails: ReadonlyMap<string, PhraseTail>,
 ): PreviewSummary {
-  const decisions = localDecisionsForPhrase(prepared, phrase);
   let totalDuration = fraction(0);
   let localRestDuration = fraction(0);
   let hardOnlyDuration = fraction(0);
   let preferredMissDuration = fraction(0);
   let blockingDecisionCount = 0;
-  let preferredLeapExcessSemitoneSum = 0;
-  let totalMotionSemitones = 0;
+  let standalonePlanCostSum = 0;
+  const tails = new Map<string, PhraseTail>();
   for (const assigned of mapping) {
-    let previous: SpelledPitch | undefined;
-    let continuity: "continuous" | "reentry" | "initial" = "initial";
-    for (const decision of decisions) {
-      if (!isChordEligible(decision)) {
-        previous = undefined;
-        continuity = "reentry";
-        continue;
-      }
+    // Standalone preview: Activity reachability without ActivityLocks, then the exact run DP without conditioning.
+    const outcomes: readonly ReachabilityOutcome[] = reachability(
+      grid.planner.map((planner) => planner
+        ? { eligible: true, lead: planner.lead, chord: planner.chord }
+        : { eligible: false }),
+      assigned.placementRole,
+      assigned.performer,
+      prepared.input.effectiveConfig.hardMaxLeapSemitones,
+    );
+    const entryFrom = previousTails.get(assigned.trackPlan.id);
+    const plan = planTrackPhrase(prepared, grid.decisions, {
+      trackPlanId: assigned.trackPlan.id,
+      role: assigned.placementRole,
+      performer: assigned.performer,
+      sounding: outcomes.map((outcome) => outcome.state === "note"),
+      planner: grid.planner,
+    }, entryFrom ? { entryFrom } : {});
+    blockingDecisionCount += plan.failures.reduce((count, failure) => count + failure.end - failure.start + 1, 0);
+    standalonePlanCostSum += plan.costSum;
+    grid.decisions.forEach((decision, index) => {
+      if (!grid.planner[index]) return;
       const duration = rangeDuration(decision.range, prepared.measureDurations);
       totalDuration = addDuration(totalDuration, duration);
-      const selection = selectLocalHarmonyDecision(
-        localContext(prepared, decision, assigned.trackPlan.id, assigned.placementRole, previous, continuity),
-        decision.chordSpan.parseResult.chord,
-        assigned.performer,
-        prepared.input.effectiveConfig,
-      );
-      if (selection.status === "blocked") {
-        blockingDecisionCount += 1;
-        previous = undefined;
-        continuity = "reentry";
-      } else if (selection.status === "rest") {
-        localRestDuration = addDuration(localRestDuration, duration);
-        previous = undefined;
-        continuity = "reentry";
-      } else {
-        const selected = selection.selected.pitch;
-        if (!containsPitch(assigned.performer.comfortableRange, selected)) hardOnlyDuration = addDuration(hardOnlyDuration, duration);
-        if (assigned.performer.preferredTessitura && !containsPitch(assigned.performer.preferredTessitura, selected)) {
-          preferredMissDuration = addDuration(preferredMissDuration, duration);
-        }
-        if (previous && continuity === "continuous") {
-          const motion = Math.abs(pitchMidiNumber(selected) - pitchMidiNumber(previous));
-          totalMotionSemitones += motion;
-          preferredLeapExcessSemitoneSum += Math.max(0, motion - prepared.input.effectiveConfig.preferredMaxLeapSemitones);
-        }
-        previous = selected;
-        continuity = "continuous";
+      if (outcomes[index].state === "rest") localRestDuration = addDuration(localRestDuration, duration);
+      const node = plan.nodes[index];
+      if (!node) return;
+      const selected = node.candidate.pitch;
+      if (!containsPitch(assigned.performer.comfortableRange, selected)) hardOnlyDuration = addDuration(hardOnlyDuration, duration);
+      if (assigned.performer.preferredTessitura && !containsPitch(assigned.performer.preferredTessitura, selected)) {
+        preferredMissDuration = addDuration(preferredMissDuration, duration);
       }
-    }
+    });
+    if (plan.tail) tails.set(assigned.trackPlan.id, plan.tail);
   }
   const roleChangeCount = mapping.reduce((count, assigned) =>
     count + (previousRoleByTrack[assigned.trackPlan.id] !== undefined
@@ -636,8 +875,7 @@ function evaluateRoleMapping(
     bp(localRestDuration, totalDuration),
     bp(hardOnlyDuration, totalDuration),
     bp(preferredMissDuration, totalDuration),
-    preferredLeapExcessSemitoneSum,
-    totalMotionSemitones,
+    standalonePlanCostSum,
     roleChangeCount,
     ...canonicalTrackRoleTuple,
   ];
@@ -648,9 +886,9 @@ function evaluateRoleMapping(
     localRestDurationBp: tuple[1],
     hardOnlyRangeDurationBp: tuple[2],
     preferredMissDurationBp: tuple[3],
-    preferredLeapExcessSemitoneSum,
-    totalMotionSemitones,
+    standalonePlanCostSum,
     roleChangeCount,
+    tails,
   };
 }
 
@@ -700,14 +938,16 @@ function sectionSpreadRange(prepared: PreparedWagLifecycle, section: SectionOccu
   for (const phrase of phrases) {
     for (const decision of localDecisionsForPhrase(prepared, phrase)) {
       if (!isChordEligible(decision)) continue;
-      const leadMidi = pitchMidiNumber(decision.atom.pitch as SpelledPitch);
+      const lead = decision.atom.pitch as SpelledPitch;
+      const leadMidi = pitchMidiNumber(lead);
+      const chord = decision.chordSpan.parseResult.chord;
       for (const mapping of mappings) {
-        const pitchesByTrack = mapping.map((assigned) => selectLocalHarmonyDecision(
-          localContext(prepared, decision, assigned.trackPlan.id, assigned.placementRole, undefined, "initial"),
-          decision.chordSpan.parseResult.chord,
+        // Source chord-tone enumeration at an initial decision (design §3.1); generated NCT candidates are not part of the spread.
+        const pitchesByTrack = mapping.map((assigned) => chordToneCandidates(
+          { lead, leadMidi, chord },
+          assigned.placementRole,
           assigned.performer,
-          prepared.input.effectiveConfig,
-        ).candidates.map((candidate) => pitchMidiNumber(candidate.pitch)));
+        ).map((candidate) => candidate.midi));
         if (pitchesByTrack.some((pitches) => pitches.length === 0)) continue;
         const visit = (trackIndex: number, selected: readonly number[]): void => {
           if (trackIndex === pitchesByTrack.length) {
@@ -916,15 +1156,22 @@ export async function planWagIntent(input: WagLifecycleInput): Promise<StageExec
         registerSpreadRange: sectionSpreadRange(prepared, section),
         maxActiveVoiceCount: target.active,
       },
-      grammarRuleIds: ["WAG_V1_0_1_SECTION_INTENSITY"],
+      grammarRuleIds: ["WAG_V1_1_SECTION_INTENSITY"],
     };
   });
 
   const phraseIntents: PhraseArrangementIntent[] = [];
   const traceByPhrase: Record<string, readonly import("../domain/plans").GrammarCandidateTrace[]> = {};
   const previousRoleByTrack: Record<string, VocalPlacementRole | undefined> = {};
+  /** Preview path tails of the winning mapping of the previous phrase (entry continuity, design §3.1). */
+  let previewTails: ReadonlyMap<string, PhraseTail> = new Map();
   const roleChangeCountBySection: Record<string, number> = {};
   const rawDiagnostics: Omit<Diagnostic, "id">[] = [];
+  // One-track selection (WAG §8.2): when only one harmony track may sound, the whole song keeps one track. A
+  // one-track candidate can only cover every H1-required phrase (§23.2) if the same track holds the role in all of
+  // them. The track is the one a placement-role lock names, otherwise the winner of the first phrase with a role.
+  const selectsSingleTrack = input.effectiveConfig.maxHarmonyTracks === 1 && prepared.assignedTracks.length > 1;
+  let singleTrackPlanId = selectsSingleTrack ? lockedSingleTrackPlanId(prepared) : undefined;
   for (let phraseOrdinal = 0; phraseOrdinal < prepared.phrases.length; phraseOrdinal += 1) {
     const phrase = prepared.phrases[phraseOrdinal];
     const section = prepared.sectionByPhraseId[phrase.id];
@@ -945,9 +1192,12 @@ export async function planWagIntent(input: WagLifecycleInput): Promise<StageExec
       ? "H1-required" as const
       : "none" as const;
     const harmonyExpectation = lockedTexture === "UNISON" ? "none" as const : baseExpectation;
+    const previewDecisions = harmonyExpectation === "none" ? [] : localDecisionsForPhrase(prepared, phrase);
+    const previewGrid: PhrasePreviewGrid = { decisions: previewDecisions, planner: plannerDecisionsFor(prepared, previewDecisions) };
     const previews = harmonyExpectation === "none"
       ? []
-      : roleHypotheses(prepared, phrase).map((mapping) => evaluateRoleMapping(prepared, phrase, mapping, previousRoleByTrack));
+      : roleHypotheses(prepared, phrase, singleTrackPlanId).map((mapping) =>
+        evaluateRoleMapping(prepared, previewGrid, mapping, previousRoleByTrack, previewTails));
     previews.sort((left, right) => compareTuple(left.tuple, right.tuple));
     const currentChanges = roleChangeCountBySection[section.id] ?? 0;
     const winner = previews.find((preview) => preview.blockingDecisionCount === 0
@@ -957,6 +1207,7 @@ export async function planWagIntent(input: WagLifecycleInput): Promise<StageExec
       continue;
     }
     const mapping = winner?.mapping ?? [];
+    if (selectsSingleTrack && singleTrackPlanId === undefined && mapping.length > 0) singleTrackPlanId = mapping[0].trackPlan.id;
     const trackRoles: TrackRoleSegment[] = mapping
       .slice()
       .sort((left, right) => left.trackPlan.canonicalOrdinal - right.trackPlan.canonicalOrdinal)
@@ -967,6 +1218,7 @@ export async function planWagIntent(input: WagLifecycleInput): Promise<StageExec
         placementRole: entry.placementRole,
       }));
     for (const role of trackRoles) previousRoleByTrack[role.trackPlanId] = role.placementRole;
+    previewTails = winner?.tails ?? new Map();
     roleChangeCountBySection[section.id] = currentChanges + (winner?.roleChangeCount ?? 0);
     phraseIntents.push({
       id: phraseIntentId(input.effectiveConfig.presetId, phraseOrdinal),
@@ -978,7 +1230,7 @@ export async function planWagIntent(input: WagLifecycleInput): Promise<StageExec
       trackRoles,
       lyricPolicy: "same-lyrics",
       cadencePolicy: cadencePolicy(prepared, phrase, section),
-      grammarRuleIds: ["WAG_V1_0_1_ROLE_PREVIEW"],
+      grammarRuleIds: ["WAG_V1_1_ROLE_PREVIEW"],
     });
     traceByPhrase[phrase.id] = previews.map((preview, previewOrdinal) => ({
       id: `gct:${input.effectiveConfig.presetId}:${phraseOrdinal}:${previewOrdinal}`,
@@ -986,7 +1238,7 @@ export async function planWagIntent(input: WagLifecycleInput): Promise<StageExec
       presetId: input.effectiveConfig.presetId,
       textureId: "TWO_PART_PARALLEL",
       eligible: preview === winner,
-      score: 0 as import("../domain/rates").CostUnit,
+      score: costUnit(preview.standalonePlanCostSum),
       reasonCodes: preview === winner ? [] : ["ROLE_PREVIEW_NOT_SELECTED"],
     }));
   }
@@ -1120,47 +1372,64 @@ export async function planWagActivity(
     const decisionEvidence: LocalRestDecisionEvidence[] = [];
     for (const assigned of prepared.assignedTracks) {
       const role = roleByTrack[assigned.trackPlan.id] as VocalPlacementRole | undefined;
-      let previous: SpelledPitch | undefined;
-      let continuity: "continuous" | "reentry" | "initial" = "initial";
-      let previousState: VoiceActivityDirective["state"] = "rest";
-      for (const decision of decisions) {
+      // Pass 1: stage locks. A decision with an unsupported or contradictory lock is skipped (the stage then blocks).
+      const locks = decisions.map((decision) => {
         const lock = activityLockFor(prepared.locks.activity, phrase.id, assigned.trackPlan.id, decision.range);
         if (lock) consumedActivityLockIds.add(lock.id);
-        let activity: VoiceActivityDirective = { state: "rest" };
-        let selection: LocalSelectionResult | undefined;
+        return lock;
+      });
+      const skipped = decisions.map((_, index) => {
+        const lock = locks[index];
         if (lock && lock.activity.state !== "rest" && lock.activity.state !== "independent-note") {
           rawDiagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, { stage: "activity", lockId: lock.id, reason: "UNSUPPORTED_WAG_V1_ACTIVITY" }));
-          continue;
+          return true;
         }
         if (!role && lock?.activity.state === "independent-note") {
           rawDiagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, { stage: "activity", lockId: lock.id, reason: "INACTIVE_TRACK_SOUNDING" }));
-          continue;
+          return true;
         }
-        if (role && isChordEligible(decision) && lock?.activity.state !== "rest") {
-          selection = selectLocalHarmonyDecision(
-            localContext(prepared, decision, assigned.trackPlan.id, role, previous, continuity),
-            decision.chordSpan.parseResult.chord,
-            assigned.performer,
-            input.effectiveConfig,
-            { restFallback: lock?.activity.state === "independent-note" ? "forbidden" : "permitted" },
-          );
-          if (selection.status === "note") activity = { state: "independent-note", behavior: "independent-harmony" };
-          else if (selection.status === "blocked") {
-            rawDiagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, {
-              stage: "activity", lockId: lock?.id ?? "none", reason: "LOCK_INDUCED_NO_LEGAL_CANDIDATE",
-            }));
-            continue;
-          } else {
-            decisionEvidence.push({
-              range: decision.range,
-              trackPlanId: assigned.trackPlan.id,
-              placementRole: role,
-              reason: "LOCAL_REST_HARD_IMPOSSIBILITY",
-              continuityState: continuity,
-              hardLegalCandidateCount: 0,
-              sourceToneSpellingExclusionCount: selection.sourceToneExclusions.length,
-            });
-          }
+        return false;
+      });
+      // Forward reachability over the Source chord-tone candidates (design §2.3).
+      const outcomes = reachability(
+        decisions.map((decision, index): ReachabilityDecision => {
+          if (skipped[index] || role === undefined || !isChordEligible(decision)) return { eligible: false };
+          const lockState = locks[index]?.activity.state;
+          return {
+            eligible: true,
+            lead: decision.atom.pitch as SpelledPitch,
+            chord: decision.chordSpan.parseResult.chord,
+            ...(lockState === "rest" || lockState === "independent-note" ? { lock: lockState } : {}),
+          };
+        }),
+        role ?? "upper",
+        assigned.performer,
+        input.effectiveConfig.hardMaxLeapSemitones,
+      );
+      let continuity: "continuous" | "reentry" | "initial" = "initial";
+      let previousState: VoiceActivityDirective["state"] = "rest";
+      for (let index = 0; index < decisions.length; index += 1) {
+        const decision = decisions[index];
+        if (skipped[index]) continue;
+        const lock = locks[index];
+        const outcome = outcomes[index];
+        let activity: VoiceActivityDirective = { state: "rest" };
+        if (outcome.state === "note") activity = { state: "independent-note", behavior: "independent-harmony" };
+        else if (outcome.state === "blocked") {
+          rawDiagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, {
+            stage: "activity", lockId: lock?.id ?? "none", reason: outcome.reason,
+          }));
+          continue;
+        } else if (outcome.evidence) {
+          decisionEvidence.push({
+            range: decision.range,
+            trackPlanId: assigned.trackPlan.id,
+            placementRole: role as VocalPlacementRole,
+            reason: "LOCAL_REST_HARD_IMPOSSIBILITY",
+            continuityState: outcome.evidence.continuityState,
+            hardLegalCandidateCount: 0,
+            sourceToneSpellingExclusionCount: outcome.evidence.sourceToneSpellingExclusionCount,
+          });
         }
         mutableSpans.push({ trackPlanId: assigned.trackPlan.id, range: decision.range, activity });
         if (activity.state === "independent-note") {
@@ -1173,7 +1442,6 @@ export async function planWagActivity(
             position: decision.range.start,
             kind,
           });
-          previous = selection?.status === "note" ? selection.selected.pitch : previous;
           continuity = "continuous";
         } else {
           if (previousState === "independent-note") attackEvents.push({
@@ -1182,7 +1450,6 @@ export async function planWagActivity(
             position: decision.range.start,
             kind: "release",
           });
-          previous = undefined;
           continuity = continuity === "initial" ? "initial" : "reentry";
         }
         previousState = activity.state;
@@ -1245,8 +1512,8 @@ export async function planWagActivity(
 }
 
 function toneEqual(
-  left: import("../domain/chord/model").ChordToneSpec,
-  right: import("../domain/chord/model").ChordToneSpec,
+  left: ChordToneSpec,
+  right: ChordToneSpec,
 ): boolean {
   return left.degree === right.degree
     && left.alteration === right.alteration
@@ -1265,6 +1532,185 @@ function anchorLocksAt(
     && positionEqual(lock.position, position));
 }
 
+/** One generated track of one phrase as derived by the Anchor planner. */
+export interface DerivedAnchorTrack {
+  readonly trackPlanId: string;
+  readonly trackOrdinal: number;
+  readonly role: VocalPlacementRole | undefined;
+  /** Activity directive per Anchor-grid decision. */
+  readonly activities: readonly (VoiceActivityDirective | undefined)[];
+  readonly sounding: readonly boolean[];
+  /** The valid `anchor-chord-tone` lock per Anchor-grid decision. */
+  readonly anchorLocks: readonly (AnchorLock | undefined)[];
+  readonly plan: TrackPhrasePlan;
+}
+
+export interface DerivedAnchorPhrase {
+  readonly phrase: PhraseRegion;
+  readonly phraseOrdinal: number;
+  readonly phraseActivity: PhraseActivityPlan;
+  /** Anchor grid of the phrase (design §2.2): Activity span boundaries plus AnchorLock positions. */
+  readonly decisions: readonly WagLocalDecision[];
+  readonly planner: readonly (PlannerDecision | undefined)[];
+  /** In canonical track order. */
+  readonly tracks: readonly DerivedAnchorTrack[];
+}
+
+export interface AnchorDerivation {
+  readonly phrases: readonly DerivedAnchorPhrase[];
+  readonly diagnostics: readonly Omit<Diagnostic, "id">[];
+  readonly consumedAnchorLockIds: ReadonlySet<string>;
+}
+
+function compareAnchorLocks(left: AnchorLock, right: AnchorLock): number {
+  return comparePositions(left.position, right.position) || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+}
+
+/**
+ * The Anchor stage's phrase planning (design §3.3): for every phrase, the upper-role track is planned first and
+ * the lower-role track is conditioned on its path. Both `planWagAnchor` and the Solver's re-derivation parity
+ * (design §3.5) call this function, so the two stages cannot disagree about the plan of the same input.
+ */
+export function deriveAnchorPlanning(
+  prepared: PreparedWagLifecycle,
+  intentPlan: ArrangementIntentPlan,
+  activityPlan: ArrangementActivityPlan,
+): AnchorDerivation {
+  const diagnostics: Omit<Diagnostic, "id">[] = [];
+  const consumedAnchorLockIds = new Set<string>();
+  const phrases: DerivedAnchorPhrase[] = [];
+  const tails = new Map<string, PhraseTail>();
+  for (const phrase of prepared.phrases) {
+    const phraseOrdinal = prepared.ordinals.phraseOrdinalById[phrase.id];
+    const phraseActivity = activityPlan.phraseActivityPlans.find((candidate) => candidate.phraseId === phrase.id);
+    if (!phraseActivity) {
+      diagnostics.push(diagnosticInput("STALE_REFERENCE", phrase.id));
+      continue;
+    }
+    const boundaries = [
+      ...phraseActivity.activitySpans.flatMap((span) => [span.range.start, span.range.end]),
+      ...prepared.locks.anchor.filter((lock) => lock.phraseId === phrase.id).map((lock) => lock.position),
+    ];
+    const decisions = localDecisionsForPhrase(prepared, phrase, boundaries);
+    const planner = plannerDecisionsFor(prepared, decisions);
+    const trackStates = prepared.assignedTracks.map((assigned) => {
+      const trackPlanId = assigned.trackPlan.id;
+      const role = placementRoleFor(intentPlan, phrase.id, trackPlanId);
+      const activities = decisions.map((decision) => activityAt(activityPlan, phrase.id, trackPlanId, decision.range));
+      const sounding: boolean[] = decisions.map(() => false);
+      const anchorLocks: (AnchorLock | undefined)[] = decisions.map(() => undefined);
+      const toneLocks: (ChordToneSpec | undefined)[] = decisions.map(() => undefined);
+      decisions.forEach((decision, index) => {
+        const locks = anchorLocksAt(prepared.locks.anchor, phrase.id, trackPlanId, decision.range.start);
+        locks.forEach((lock) => consumedAnchorLockIds.add(lock.id));
+        if (locks.length > 1) {
+          diagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, { stage: "anchor", reason: "MULTIPLE_ANCHOR_LOCKS", trackPlanId }));
+          return;
+        }
+        const lock = locks[0];
+        if (activities[index]?.state !== "independent-note") {
+          if (lock) diagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, { stage: "anchor", lockId: lock.id, reason: "ANCHOR_ON_REST" }));
+          return;
+        }
+        if (!role || !planner[index]) {
+          diagnostics.push(diagnosticInput("WAG_V1_ACTIVITY_ANCHOR_FEASIBILITY_PARITY_MISMATCH", phrase.id, { trackPlanId }));
+          return;
+        }
+        if (lock && lock.kind !== "anchor-chord-tone") {
+          diagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, { stage: "anchor", lockId: lock.id, reason: "UNSUPPORTED_WAG_V1_ANCHOR" }));
+          return;
+        }
+        if (lock && lock.chordSpanId !== decision.chordSpan?.id) {
+          diagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, { stage: "anchor", lockId: lock.id, reason: "LOCK_INDUCED_NO_LEGAL_CANDIDATE" }));
+          return;
+        }
+        sounding[index] = true;
+        if (lock && lock.kind === "anchor-chord-tone") {
+          anchorLocks[index] = lock;
+          toneLocks[index] = lock.selectedTone;
+        }
+      });
+      return { assigned, role, activities, sounding, anchorLocks, toneLocks };
+    });
+    const specs: TrackPhraseSpec[] = trackStates.flatMap((state): TrackPhraseSpec[] => state.role === undefined ? [] : [{
+      trackPlanId: state.assigned.trackPlan.id,
+      role: state.role,
+      performer: state.assigned.performer,
+      sounding: state.sounding,
+      planner,
+      anchorToneLocks: state.toneLocks,
+      relaxOnFailure: "anchor-locks",
+    }]);
+    const plans = planPhraseTracks(prepared, decisions, specs, tails, true);
+    const tracks = trackStates.map((state): DerivedAnchorTrack => {
+      const trackPlanId = state.assigned.trackPlan.id;
+      const plan = plans.get(trackPlanId) ?? emptyTrackPhrasePlan(decisions.length);
+      for (const failure of plan.failures) {
+        const locksInRun = state.anchorLocks.slice(failure.start, failure.end + 1)
+          .filter((lock): lock is AnchorLock => lock !== undefined)
+          .sort(compareAnchorLocks);
+        if (failure.feasibleWithoutLocks && locksInRun.length > 0) {
+          diagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, {
+            stage: "anchor", lockId: locksInRun[0].id, reason: "LOCK_INDUCED_NO_LEGAL_CANDIDATE",
+          }));
+        } else {
+          diagnostics.push(diagnosticInput("WAG_V1_ACTIVITY_ANCHOR_FEASIBILITY_PARITY_MISMATCH", phrase.id, { trackPlanId }));
+        }
+      }
+      return {
+        trackPlanId,
+        trackOrdinal: state.assigned.trackPlan.canonicalOrdinal,
+        role: state.role,
+        activities: state.activities,
+        sounding: state.sounding,
+        anchorLocks: state.anchorLocks,
+        plan,
+      };
+    });
+    advanceTails(tails, plans, prepared.assignedTracks.map((assigned) => assigned.trackPlan.id));
+    phrases.push({ phrase, phraseOrdinal, phraseActivity, decisions, planner, tracks });
+  }
+  return { phrases, diagnostics, consumedAnchorLockIds };
+}
+
+/** Builds the NonChordTonePlan of the generated NCT node at `index` (design §3.6); the neighbours are chord-tone nodes. */
+export function buildNctPlan(
+  prepared: PreparedWagLifecycle,
+  derived: DerivedAnchorPhrase,
+  track: DerivedAnchorTrack,
+  index: number,
+  directiveIdByIndex: ReadonlyMap<number, string>,
+): NonChordTonePlan {
+  const node = track.plan.nodes[index];
+  const previous = track.plan.nodes[index - 1];
+  const next = track.plan.nodes[index + 1];
+  const decision = derived.decisions[index];
+  const nextDecision = derived.decisions[index + 1];
+  const preparationDirectiveId = directiveIdByIndex.get(index - 1);
+  const resolutionDirectiveId = directiveIdByIndex.get(index + 1);
+  if (!node?.candidate.nct || !previous || !next || !nextDecision
+    || !decision.chordSpan || !nextDecision.chordSpan
+    || preparationDirectiveId === undefined || resolutionDirectiveId === undefined) {
+    throw new RangeError("GENERATED_NCT_CONTEXT_MISSING");
+  }
+  const { kind, direction } = classifyNct(previous.candidate.midi, node.candidate.midi, next.candidate.midi);
+  return {
+    id: nctPlanId(prepared.input.effectiveConfig.presetId, derived.phraseOrdinal, track.trackOrdinal, decision.range.start, kind),
+    trackPlanId: track.trackPlanId,
+    position: decision.range.start,
+    contextChordSpanId: decision.chordSpan.id,
+    targetChordSpanId: nextDecision.chordSpan.id,
+    resolutionDirectiveId,
+    resolutionDeadline: nextDecision.range.start,
+    kind,
+    preparationDirectiveId,
+    direction,
+    vocabulary: node.candidate.nct.vocabulary,
+    pitchClass: { step: node.candidate.pitch.step, alter: node.candidate.pitch.alter },
+    leadIntervalClass: node.candidate.nct.leadIntervalClass,
+  };
+}
+
 export async function planWagAnchor(
   input: WagLifecycleInput,
   intentPlan: ArrangementIntentPlan,
@@ -1279,110 +1725,69 @@ export async function planWagAnchor(
     ], prepared.authority.diagnostics) };
   }
   const anchorInputDigest = await expectedAnchorInputDigest(prepared, activityPlan.activityPlanDigest);
-  const phraseAnchorPlans: PhraseAnchorPlan[] = [];
-  const rawDiagnostics: Omit<Diagnostic, "id">[] = [];
-  const consumedAnchorLockIds = new Set<string>();
-  let directiveOrdinal = 0;
-  for (const phrase of prepared.phrases) {
-    const phraseOrdinal = prepared.ordinals.phraseOrdinalById[phrase.id];
-    const phraseActivity = activityPlan.phraseActivityPlans.find((candidate) => candidate.phraseId === phrase.id);
-    if (!phraseActivity) {
-      rawDiagnostics.push(diagnosticInput("STALE_REFERENCE", phrase.id));
-      continue;
-    }
-    const boundaries = [
-      ...phraseActivity.activitySpans.flatMap((span) => [span.range.start, span.range.end]),
-      ...prepared.locks.anchor.filter((lock) => lock.phraseId === phrase.id).map((lock) => lock.position),
-    ];
-    const decisions = localDecisionsForPhrase(prepared, phrase, boundaries);
-    const directives: import("../domain/plans").HarmonyAnchorDirective[] = [];
-    for (const assigned of prepared.assignedTracks) {
-      const role = placementRoleFor(intentPlan, phrase.id, assigned.trackPlan.id);
-      let previous: SpelledPitch | undefined;
-      let continuity: "continuous" | "reentry" | "initial" = "initial";
-      let divergenceLockId: string | undefined;
-      for (const decision of decisions) {
-        const activity = activityAt(activityPlan, phrase.id, assigned.trackPlan.id, decision.range);
-        const locks = anchorLocksAt(prepared.locks.anchor, phrase.id, assigned.trackPlan.id, decision.range.start);
-        locks.forEach((lock) => consumedAnchorLockIds.add(lock.id));
-        if (locks.length > 1) {
-          rawDiagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, { stage: "anchor", reason: "MULTIPLE_ANCHOR_LOCKS", trackPlanId: assigned.trackPlan.id }));
-          continue;
-        }
-        const lock = locks[0];
-        if (activity?.state !== "independent-note") {
-          if (lock) rawDiagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, { stage: "anchor", lockId: lock.id, reason: "ANCHOR_ON_REST" }));
-          previous = undefined;
-          continuity = continuity === "initial" ? "initial" : "reentry";
-          continue;
-        }
-        if (!role || !isChordEligible(decision)) {
-          rawDiagnostics.push(diagnosticInput("WAG_V1_ACTIVITY_ANCHOR_FEASIBILITY_PARITY_MISMATCH", phrase.id, { trackPlanId: assigned.trackPlan.id }));
-          continue;
-        }
-        if (lock && lock.kind !== "anchor-chord-tone") {
-          rawDiagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, { stage: "anchor", lockId: lock.id, reason: "UNSUPPORTED_WAG_V1_ANCHOR" }));
-          continue;
-        }
-        const selection = selectLocalHarmonyDecision(
-          localContext(prepared, decision, assigned.trackPlan.id, role, previous, continuity),
-          decision.chordSpan.parseResult.chord,
-          assigned.performer,
-          input.effectiveConfig,
-          { restFallback: "forbidden" },
-        );
-        if (selection.status !== "note") {
-          if (lock || divergenceLockId) {
-            rawDiagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, {
-              stage: "anchor",
-              lockId: lock?.id ?? divergenceLockId ?? "none",
-              reason: "LOCK_INDUCED_NO_LEGAL_CANDIDATE",
-            }));
-          } else {
-            rawDiagnostics.push(diagnosticInput("WAG_V1_ACTIVITY_ANCHOR_FEASIBILITY_PARITY_MISMATCH", phrase.id, { trackPlanId: assigned.trackPlan.id }));
-          }
-          continue;
-        }
-        const selected = lock
-          ? selection.candidates.find((candidate) => lock.chordSpanId === decision.chordSpan.id && toneEqual(candidate.tone, lock.selectedTone))
-          : selection.selected;
-        if (!selected) {
-          rawDiagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", phrase.id, { stage: "anchor", lockId: lock?.id ?? "none", reason: "LOCK_INDUCED_NO_LEGAL_CANDIDATE" }));
-          continue;
-        }
-        if (lock && !toneEqual(selected.tone, selection.selected.tone)) divergenceLockId = lock.id;
-        directives.push({
-          kind: "chord-tone",
-          id: anchorDirectiveId(input.effectiveConfig.presetId, phraseOrdinal, assigned.trackPlan.canonicalOrdinal, decision.range.start, directiveOrdinal),
-          trackPlanId: assigned.trackPlan.id,
-          position: decision.range.start,
-          chordSpanId: decision.chordSpan.id,
-          selectedTone: selected.tone,
-        });
-        directiveOrdinal += 1;
-        previous = selected.pitch;
-        continuity = "continuous";
-      }
-    }
-    phraseAnchorPlans.push({
-      id: phraseAnchorPlanId(input.effectiveConfig.presetId, phraseOrdinal),
-      phraseId: phrase.id,
-      activityPlanId: phraseActivity.id,
-      anchorDirectives: directives,
-      nctPlans: [],
-    });
-  }
+  const derivation = deriveAnchorPlanning(prepared, intentPlan, activityPlan);
+  const rawDiagnostics: Omit<Diagnostic, "id">[] = [...derivation.diagnostics];
   for (const lock of prepared.locks.anchor) {
-    if (!consumedAnchorLockIds.has(lock.id)) rawDiagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", lock.phraseId, {
+    if (!derivation.consumedAnchorLockIds.has(lock.id)) rawDiagnostics.push(diagnosticInput("STAGE_LOCK_SCOPE_INVALID", lock.phraseId, {
       stage: "anchor", lockId: lock.id, reason: "LOCK_TARGET_NOT_MATERIALIZED",
     }));
   }
   if (rawDiagnostics.length > 0) {
     return { status: "blocked", diagnostics: await createDiagnostics(rawDiagnostics, prepared.authority.diagnostics) };
   }
+  const presetId = input.effectiveConfig.presetId;
+  const phraseAnchorPlans: PhraseAnchorPlan[] = [];
+  let directiveOrdinal = 0;
+  for (const derived of derivation.phrases) {
+    const directives: HarmonyAnchorDirective[] = [];
+    const nctPlans: NonChordTonePlan[] = [];
+    // Directive ordinals follow phrase -> track ordinal -> decision, independent of the planning order.
+    for (const track of derived.tracks) {
+      const directiveIdByIndex = new Map<number, string>();
+      derived.decisions.forEach((decision, index) => {
+        if (!track.plan.nodes[index]) return;
+        directiveIdByIndex.set(index, anchorDirectiveId(presetId, derived.phraseOrdinal, track.trackOrdinal, decision.range.start, directiveOrdinal));
+        directiveOrdinal += 1;
+      });
+      derived.decisions.forEach((decision, index) => {
+        const node = track.plan.nodes[index];
+        if (!node) return;
+        const id = directiveIdByIndex.get(index) as string;
+        if (node.candidate.kind === "CHORD_TONE") {
+          if (!node.candidate.tone || !decision.chordSpan) throw new RangeError("ANCHOR_DIRECTIVE_CONTEXT_MISSING");
+          directives.push({
+            kind: "chord-tone",
+            id,
+            trackPlanId: track.trackPlanId,
+            position: decision.range.start,
+            chordSpanId: decision.chordSpan.id,
+            selectedTone: node.candidate.tone,
+          });
+          return;
+        }
+        const plan = buildNctPlan(prepared, derived, track, index, directiveIdByIndex);
+        nctPlans.push(plan);
+        directives.push({
+          kind: "planned-nct",
+          id,
+          trackPlanId: track.trackPlanId,
+          position: decision.range.start,
+          contextChordSpanId: plan.contextChordSpanId,
+          nctPlanId: plan.id,
+        });
+      });
+    }
+    phraseAnchorPlans.push({
+      id: phraseAnchorPlanId(presetId, derived.phraseOrdinal),
+      phraseId: derived.phrase.id,
+      activityPlanId: derived.phraseActivity.id,
+      anchorDirectives: directives,
+      nctPlans,
+    });
+  }
   const withoutDigest: ArrangementAnchorPlan = {
     stage: "anchor-realized",
-    presetId: input.effectiveConfig.presetId,
+    presetId,
     activityPlanDigest: activityPlan.activityPlanDigest,
     anchorInputDigest,
     anchorPlannerVersion: APPLICATION_ALGORITHM_VERSION_REGISTRY.anchorPlannerVersion,

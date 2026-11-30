@@ -43,7 +43,12 @@ export function canonicalLockTargets(input: {
     for (const span of phrase.activitySpans) targets.push({ key: `activity:${phrase.phraseId}:${span.trackPlanId}:${positionKey(span.range.start)}:${positionKey(span.range.end)}`, stage: "activity", kind: "activity", phraseId: phrase.phraseId, trackPlanId: span.trackPlanId, label: `${phrase.phraseId} · ${span.trackPlanId} · ${positionKey(span.range.start)}–${positionKey(span.range.end)}`, range: span.range, defaultActivity: span.activity });
   }
   for (const phrase of input.anchorPlan.phraseAnchorPlans) {
-    for (const directive of phrase.anchorDirectives) targets.push({ key: `anchor:${phrase.phraseId}:${directive.trackPlanId}:${positionKey(directive.position)}:${directive.id}`, stage: "anchor", kind: "anchor", phraseId: phrase.phraseId, trackPlanId: directive.trackPlanId, label: `${phrase.phraseId} · ${directive.trackPlanId} · ${positionKey(directive.position)} · ${directive.kind}`, directive, anchorPlan: input.anchorPlan });
+    for (const directive of phrase.anchorDirectives) {
+      // Only chord-tone directives are anchor-lockable. `anchor-planned-nct` locks are unsupported (STAGE_LOCK_SCOPE_INVALID),
+      // so a planned-nct directive offers no anchor target; its note is lockable as a solver PitchLock target instead.
+      if (directive.kind !== "chord-tone") continue;
+      targets.push({ key: `anchor:${phrase.phraseId}:${directive.trackPlanId}:${positionKey(directive.position)}:${directive.id}`, stage: "anchor", kind: "anchor", phraseId: phrase.phraseId, trackPlanId: directive.trackPlanId, label: `${phrase.phraseId} · ${directive.trackPlanId} · ${positionKey(directive.position)} · ${directive.kind}`, directive, anchorPlan: input.anchorPlan });
+    }
   }
   if (input.candidate) {
     const trackOrdinal = Object.fromEntries(input.project.trackPlans.filter((track) => track.kind === "generated-harmony").map((track) => [track.id, track.canonicalOrdinal]));

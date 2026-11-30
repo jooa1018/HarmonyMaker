@@ -4,15 +4,14 @@
       "downstreamAnchorOrSolverLockMayLegitimatelyChangeEligibility": true,
       "executionOrder": "phrase-track-canonical-performance-order",
       "materializesExactRestVersusIndependentNote": true,
-      "noteCarriesSelectedPreviewPitchForward": true,
+      "method": "forward-reachability-over-source-chord-tone-candidates",
       "ordinaryPhraseBoundaryResetsState": true,
       "persistsPitchOrTone": false,
-      "previousPitchStateSource": "previous-non-persistent-preview-decision",
-      "restClearsPreviousPitchAndMakesNextSoundingDecisionReentry": true,
+      "restClearsReachabilityAndMakesNextSoundingDecisionReentry": true,
+      "restWhenReachableSetEmpty": true,
       "runsAfterActivityLocks": true,
       "sameEffectiveInputParityRequiredAtAnchor": true,
-      "stateIsStageLocalAndNotPersisted": true,
-      "usesFrozenPureSelector": true
+      "stateIsStageLocalAndNotPersisted": true
     },
     "automaticSectionSuppression": false,
     "baselineEligibleWhen": [
@@ -26,7 +25,7 @@
     "localHardImpossibilityRestFallback": true,
     "ordinaryAestheticRestSelection": false,
     "phraseBoundaryResetsOrdinaryLeapContinuity": true,
-    "policyId": "full-phrase-lead-coupled-v0",
+    "policyId": "full-phrase-lead-coupled-reachability-v1",
     "restWhen": [
       "lead-rest",
       "effective-chord-no-chord",
@@ -44,11 +43,10 @@
     "productionGenerativeAiAuthority": false,
     "sourceLeadAtomizationRequired": true
   },
-  "candidateFamilies": [
-    "LEGAL_CONTINUATION",
-    "LOW_MOTION_CHORD_TONE",
-    "CHORD_AWARE_THIRD_SIXTH",
-    "CONTEXTUAL_CHORD_TONE",
+  "candidateKinds": [
+    "CHORD_TONE",
+    "LEAD_PARALLEL_NCT",
+    "COLOUR_PARALLEL_NCT",
     "REST"
   ],
   "candidateReasonCodes": [
@@ -72,7 +70,7 @@
     "decisionOrder": "canonical-local-decision-order-zero-based",
     "fieldSeparator": ",",
     "keyValueSeparator": "=",
-    "leadOnlyExactKey": "wag1-local-v1|tx=0",
+    "leadOnlyExactKey": "wag1-phrase-v1|tx=0",
     "missingPitchAndDirectiveSentinels": {
       "alter": 0,
       "directiveOrdinal": -1,
@@ -109,7 +107,7 @@
       "UNISON": 0,
       "UNISON_TO_SPLIT": 1
     },
-    "versionPrefix": "wag1-local-v1"
+    "versionPrefix": "wag1-phrase-v1"
   },
   "configDigestBindingPolicy": {
     "accompanimentConfigDigestOwnership": "preserve-existing-accepted-accompaniment-config-authority",
@@ -185,25 +183,85 @@
   },
   "featureFlags": {
     "automaticGestureBranches": false,
-    "b3WholePhrasePlanning": false,
     "canonicalTriggeredHeldSyllableTransition": true,
-    "controlledGeneratedNct": false,
+    "colourParallelNctFullPresetOnly": true,
+    "conditionedSecondVoice": true,
+    "controlledGeneratedNct": true,
     "expressiveRerank": false,
     "lasiProjectionValidation": true,
     "learnedRuntimeSelection": false,
-    "phraseFinalRefinement": false,
+    "phraseFinalRefinement": true,
     "stableColorExtension": false,
     "standaloneFirstPairSecond": true,
-    "unconstrainedJointTrioSearch": false
+    "unconstrainedJointTrioSearch": false,
+    "wholePhrasePlanning": true
+  },
+  "generatedNct": {
+    "adjacentGeneratedNctAllowed": false,
+    "approach": "diatonic-step-from-the-immediately-preceding-chord-tone-decision-of-the-same-run",
+    "colourParallel": {
+      "costBase": 2,
+      "costPerWeight": 1,
+      "requiresLeadSourceChordTone": true,
+      "requiresWeakOnset": true
+    },
+    "departure": "diatonic-step-to-the-immediately-following-chord-tone-decision-of-the-same-run",
+    "diatonicStep": {
+      "genericInterval": 2,
+      "semitones": [
+        1,
+        2
+      ]
+    },
+    "excludedUnderAnchorChordToneLock": true,
+    "excludedWhenLetterEqualsAnySourceChordToneLetter": true,
+    "excludedWhenPitchClassIsSourceChordTone": true,
+    "firstOrLastDecisionOfRunAllowed": false,
+    "intervalToLead": {
+      "simpleIntervalOnly": true,
+      "sixthSemitones": [
+        8,
+        9
+      ],
+      "thirdSemitones": [
+        3,
+        4
+      ]
+    },
+    "keySource": "source-measure-key-else-song-default-key",
+    "kindRule": "passing-when-approach-and-departure-share-direction-else-neighbor",
+    "leadParallel": {
+      "cost": 1,
+      "requiresLeadSourceNct": true
+    },
+    "maxDurationPrimaryPulses": 1,
+    "minorKeyScale": "natural-minor",
+    "planRepresentation": "NonChordTonePlan(kind=passing|neighbor,vocabulary,pitchClass,leadIntervalClass)+planned-nct-directive",
+    "presetEnablement": {
+      "full": {
+        "colourParallel": true,
+        "leadParallel": true
+      },
+      "simple": {
+        "colourParallel": false,
+        "leadParallel": true
+      },
+      "standard": {
+        "colourParallel": false,
+        "leadParallel": true
+      }
+    },
+    "spelling": "letter-advance-from-lead-with-key-signature-alteration"
   },
   "grammarId": "worship-arrangement-grammar-v1",
-  "grammarVersion": "grammar-v1.0.1",
+  "grammarVersion": "grammar-v1.1.0",
   "hardCandidateFilters": [
     "EFFECTIVE_CHORD_STATUS_OK",
-    "EXACT_SOURCE_CHORD_TONE",
+    "EXACT_SOURCE_CHORD_TONE_OR_ELIGIBLE_GENERATED_NCT",
     "STRICT_PLACEMENT",
     "PERFORMER_HARD_RANGE",
     "CONTINUOUS_HARD_LEAP",
+    "GENERATED_NCT_STEP_IN_STEP_OUT",
     "STAGE_LOCKS",
     "CANONICAL_SPELLING",
     "NO_DUPLICATE_SEMANTIC_CANDIDATE"
@@ -225,11 +283,6 @@
     ],
     "subsetListeningAcceptanceIsRuntimeAuthority": false
   },
-  "leadProximityOrdinals": {
-    "one-semitone": 2,
-    "three-or-more-semitones": 0,
-    "two-semitones": 1
-  },
   "legacyTextureSemantics": {
     "ACCENT_BLOCK": "deferred-not-automatically-selected",
     "SUSPENSION_RELEASE": "deferred-not-automatically-selected",
@@ -241,7 +294,8 @@
   "metricsPolicy": {
     "actualDistinctPitchDensityRequired": true,
     "metricsIncludedInCandidateMusicalContentDigest": false,
-    "plannedNctResolutionZeroDenominatorRequired": true,
+    "plannedNctResolutionDefinition": "resolved-plan-count-over-plan-count-of-candidate-tracks",
+    "plannedNctResolutionZeroDenominatorRequired": false,
     "requiredMarginalMetrics": [
       "independent-sounding-duration",
       "participation-coverage",
@@ -269,6 +323,7 @@
       "worse-marginal-alongside-pair-total",
       "full-incremental-distinct-pitch-duration"
     ],
+    "sourceChordRespectDefinition": "chord-tone-anchor-notes-only-generated-nct-notes-excluded",
     "sourceChordRespectRequiredBp": 10000,
     "sourceChordRespectZeroDenominatorResult": "NO_EVALUABLE_ITEMS-is-valid-when-numerator-and-denominator-are-zero"
   },
@@ -276,13 +331,29 @@
     "harmonicContext": "band-supported",
     "profileId": "worship-band-v1"
   },
+  "pairConditioning": {
+    "conditionedPlacementRole": "lower",
+    "conditioningScope": "per-phrase-where-both-tracks-have-roles",
+    "harmonicSecondCostPerWeight": 6,
+    "parallelFifthCost": 6,
+    "parallelUnisonOrOctaveCost": 14,
+    "policyId": "upper-primary-lower-conditioned-v1",
+    "primaryPlacementRole": "upper",
+    "samePitchClassCostPerWeight": 5,
+    "secondaryLineIsItsTracksOnlyLine": true,
+    "spacing": {
+      "costPerWeight": 3,
+      "thresholdSemitones": 19
+    }
+  },
   "pairPolicy": {
+    "conditionedSecondVoice": "pairConditioning",
     "dropoutEquivalenceRequired": true,
     "marginalNonCompensation": true,
     "minimumPairOverlapPrimaryPulses": 1,
     "minimumThreeDistinctPitchDecisionCount": 2,
     "optionalSecondVoice": true,
-    "policyId": "standalone-first-pair-second-v0",
+    "policyId": "upper-primary-conditioned-pair-v1",
     "requiredRoleSet": [
       "upper",
       "lower"
@@ -294,6 +365,103 @@
     "minimumSoundingDecisionCount": 2,
     "orMinimumSingleSustainPrimaryPulses": 1,
     "shorterAutomaticOrphanAllowed": false
+  },
+  "phrasePlanner": {
+    "candidateKindOrdinal": {
+      "CHORD_TONE": 0,
+      "COLOUR_PARALLEL_NCT": 2,
+      "LEAD_PARALLEL_NCT": 1
+    },
+    "candidateOrdinalOrder": [
+      "candidateKindOrdinal",
+      "leadDistanceSemitones",
+      "chordToneCanonicalOrdinal",
+      "canonicalPitchTuple"
+    ],
+    "costDomain": "non-negative-safe-integer",
+    "distanceCost": {
+      "from10To12SemitonesPerWeight": 2,
+      "over12SemitonesPerWeight": 3
+    },
+    "durationWeight": {
+      "atLeastOnePrimaryPulse": 2,
+      "atLeastTwoPrimaryPulses": 3,
+      "belowOnePrimaryPulse": 1
+    },
+    "leapCostByMotionSemitones": [
+      0,
+      0,
+      0,
+      3,
+      4,
+      8,
+      11,
+      14,
+      18,
+      22,
+      27,
+      32,
+      38
+    ],
+    "metricStrengthWeight": {
+      "strong": 1,
+      "weak": 0
+    },
+    "objective": "minimum-total-path-cost-then-lexicographically-smallest-candidate-ordinal-sequence",
+    "obliqueMotionCost": 1,
+    "parallelPerfectWithLeadCost": 6,
+    "phraseEntry": {
+      "beyondTwelveSemitonesPerSemitone": 4,
+      "costTable": "leapCostByMotionSemitones",
+      "enabled": true,
+      "requires": "previous-phrase-last-decision-sounding-on-same-track-and-exactly-adjacent",
+      "subjectToHardLeap": false
+    },
+    "phraseFinal": {
+      "approachMotion3To4Cost": 2,
+      "approachMotion5PlusCost": 6,
+      "notChordToneGenericThirdOrSixthCost": 4
+    },
+    "policyId": "wag1.1-phrase-dp-v1",
+    "preferredLeapExcessCostPerSemitone": 2,
+    "rangeCost": {
+      "outsideComfortablePerWeight": 3,
+      "outsidePreferredInsideComfortablePerWeight": 1
+    },
+    "runDefinition": "maximal-exactly-adjacent-independent-note-decisions-of-one-track-inside-one-phrase",
+    "sourceColorPolicyCostPerWeight": 4,
+    "stepLeadLeapSurcharge": {
+      "motion3To4": 2,
+      "motion5Plus": 5
+    },
+    "strongOnsetsByMeter": {
+      "2/4": [
+        "0/1"
+      ],
+      "4/4": [
+        "0/1",
+        "2/1"
+      ],
+      "6/8": [
+        "0/1",
+        "3/2"
+      ]
+    },
+    "tieBreak": "backward-dp-smallest-successor-ordinal-then-smallest-start-ordinal",
+    "verticalIntervalCostBySemitoneClass": [
+      7,
+      13,
+      9,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      9,
+      13
+    ]
   },
   "pitchLockMaterializationPolicy": {
     "anchorToneRetoningAllowed": false,
@@ -350,38 +518,7 @@
     }
   },
   "projectionSchema": "hm-worship-arrangement-grammar-config-v1",
-  "rangeBandOrdinals": {
-    "inside-comfortable-outside-preferred": 1,
-    "inside-hard-outside-comfortable": 2,
-    "inside-preferred-tessitura": 0
-  },
-  "rankTupleLeadChordTone": [
-    "thirdOrSixthFamilyOrdinal",
-    "sourceColorPolicyOrdinal",
-    "rangeBandOrdinal",
-    "preferredLeapViolationOrdinal",
-    "preferredLeapExcessSemitones",
-    "leadProximityOrdinal",
-    "motionSemitones",
-    "chordToneCanonicalOrdinal",
-    "roleDirectedRegisterOrdinal",
-    "canonicalPitchTuple"
-  ],
-  "rankTupleLeadSourceNct": [
-    "legalContinuationOrdinal",
-    "lowMotionOrdinal",
-    "thirdOrSixthFamilyOrdinal",
-    "sourceColorPolicyOrdinal",
-    "rangeBandOrdinal",
-    "preferredLeapViolationOrdinal",
-    "preferredLeapExcessSemitones",
-    "leadProximityOrdinal",
-    "motionSemitones",
-    "chordToneCanonicalOrdinal",
-    "roleDirectedRegisterOrdinal",
-    "canonicalPitchTuple"
-  ],
-  "registryGrammarVersion": "grammar-v1.0.1",
+  "registryGrammarVersion": "grammar-v1.1.0",
   "requiredAuditClosureTests": [
     "diagnostic-baseline-94-plus-extension-5-exact-full-registry-digest",
     "non-c-accidental-root-chord-tone-spelling",
@@ -397,8 +534,7 @@
     "localRestDurationBp",
     "hardOnlyRangeDurationBp",
     "preferredMissDurationBp",
-    "preferredLeapExcessSemitoneSum",
-    "totalMotionSemitones",
+    "standalonePlanCostSum",
     "roleChangeCount",
     "canonicalTrackRoleTuple"
   ],
@@ -428,11 +564,11 @@
       "lead-only-when-no-harmony-expected"
     ]
   },
-  "semanticVersion": "1.0.1",
+  "semanticVersion": "1.1.0",
   "solverLimitsPolicy": {
     "beamWidthActive": false,
     "beamWidthOneIsDescriptiveSemanticEquivalentOnly": true,
-    "candidateEnumeration": "all-exact-ParsedChord-tones-times-all-hard-range-octaves-before-hard-filters",
+    "candidateEnumeration": "all-exact-ParsedChord-tones-times-all-hard-range-octaves-plus-eligible-generated-nct-before-hard-filters",
     "candidateTruncationAllowed": false,
     "genericCorePhraseSolverLimitsAreNotActiveConfigAuthority": true,
     "genericCorePhraseSolverLimitsDoNotEnterAnyHiddenWagOwnedDigest": true,
@@ -445,7 +581,7 @@
     ],
     "maxPitchCandidatesPerAnchorPerTrackActive": false,
     "maxSubphraseAnchorsActive": false,
-    "policyId": "exhaustive-finite-local-enumeration-v0"
+    "policyId": "exhaustive-phrase-dp-v1"
   },
   "solverLockPolicy": {
     "incompatibleLockResult": "blocked-stage-lock-scope-invalid",
@@ -471,9 +607,9 @@
       ]
     },
     "anchor": {
-      "generatedNctPlanCount": 0,
+      "generatedNctPlanCount": "d4-d5-eligible-only",
       "owns": [
-        "selected-source-chord-tone-per-independent-decision"
+        "selected-source-chord-tone-or-generated-nct-per-independent-decision"
       ],
       "readsLocks": [
         "AnchorLock"
@@ -500,10 +636,10 @@
       "readsLocks": [
         "SolverLock"
       ],
-      "wholePhraseOptimization": false
+      "wholePhraseOptimization": true
     }
   },
-  "strategyId": "b1.5-style-lead-coupled-source-first-local-v0",
+  "strategyId": "wag1.1-phrase-planned-lead-coupled-source-first-v1",
   "toneSpellingPolicy": {
     "enharmonicRespellingAllowed": false,
     "majorScaleOffsetsBySimpleDegreeClass": [
@@ -532,9 +668,9 @@
   },
   "versions": {
     "accompanimentVersion": "accompaniment-v1",
-    "activityPlannerVersion": "activity-planner-v2-lead-coupled-v0-r1",
-    "anchorPlannerVersion": "anchor-planner-v2-b15-local-v0-r1",
-    "assemblerVersion": "assembler-v2-lasc-v0-r1",
+    "activityPlannerVersion": "activity-planner-v3-reachability-r1",
+    "anchorPlannerVersion": "anchor-planner-v3-phrase-dp-r1",
+    "assemblerVersion": "assembler-v3-conditioned-pair-r1",
     "candidateProjectionVersion": "candidate-projection-v1",
     "chordParserVersion": "chord-parser-v1",
     "chordTimelineResolverVersion": "chord-timeline-v1",
@@ -543,15 +679,15 @@
     "domainSchemaVersion": "9",
     "editMaterializerVersion": "edit-materializer-v1",
     "evidenceMappingVersion": "evidence-mapping-v1",
-    "grammarVersion": "grammar-v1.0.1",
-    "metricsVersion": "metrics-v2-lasi-v0-r1",
+    "grammarVersion": "grammar-v1.1.0",
+    "metricsVersion": "metrics-v3-lasi-nct-r1",
     "omrNormalizerVersion": "omr-normalizer-v1",
     "performanceExpanderVersion": "repeat-v1",
-    "plannerVersion": "planner-v2-wag1-v0-r1",
+    "plannerVersion": "planner-v3-wag1-1-r1",
     "practiceShareCodecVersion": "practice-share-v1",
     "presetProfileVersion": "preset-profile-v2-b15-v0",
-    "solverVersion": "solver-v2-b15-local-v0-r1",
+    "solverVersion": "solver-v3-phrase-dp-r1",
     "sourceLeadAtomizerVersion": "source-lead-atomizer-v1",
-    "validatorVersion": "validator-v2-lasi-v0-r1"
+    "validatorVersion": "validator-v3-lasi-nct-r1"
   }
 }

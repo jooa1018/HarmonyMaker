@@ -24,7 +24,7 @@ import { COMMON_TIME } from "./meter";
 import { SOURCE_LEAD_TRACK } from "./performer";
 import { pitchRange } from "./pitch";
 import {
-  isHarmonyProjectShape, validateHarmonyProject, type ArrangementVariant,
+  isHarmonyProjectShape, validateArrangementVariant, validateHarmonyProject, type ArrangementVariant,
   type HarmonyProject,
 } from "./project";
 import { basisPoints, countRate, extendedBasisPoints } from "./rates";
@@ -1088,5 +1088,51 @@ describe("persisted HarmonyProject integrity gate", () => {
     };
     expect(isHarmonyProjectShape(forged)).toBe(true);
     expect((await validateHarmonyProject(forged, executionRegistry)).status).toBe("blocked");
+  });
+});
+
+describe("generated NCT plan shape", () => {
+  const at = (n: number) => ({ performanceMeasureIndex: 0, offset: fraction(n) });
+  const tone = { degree: 3, alteration: 0, role: "third", origin: "quality" } as const;
+  const directive = (id: string, n: number) => ({ kind: "chord-tone", id, trackPlanId: "track:h1", position: at(n), chordSpanId: "pcs:0", selectedTone: tone }) as const;
+  const nct = {
+    id: "nct:0", kind: "passing", trackPlanId: "track:h1", position: at(1), contextChordSpanId: "pcs:0", targetChordSpanId: "pcs:0",
+    preparationDirectiveId: "ad:0", resolutionDirectiveId: "ad:2", resolutionDeadline: at(2), direction: "up",
+    vocabulary: "lead-parallel", pitchClass: { step: "F", alter: 0 }, leadIntervalClass: 3,
+  };
+  async function variantWith(plan: Readonly<Record<string, unknown>>): Promise<unknown> {
+    const variant = generatedVariant(await generationProject());
+    const phrase = {
+      id: "pn:0", phraseId: "ph:0:0:0/1:1:0/1", activityPlanId: "pa:0",
+      anchorDirectives: [directive("ad:0", 0), { kind: "planned-nct", id: "ad:1", trackPlanId: "track:h1", position: at(1), contextChordSpanId: "pcs:0", nctPlanId: "nct:0" }, directive("ad:2", 2)],
+      nctPlans: [plan],
+    };
+    // Shape guard only: mark the Anchor stage stale so the cross-stage freshness joins do not need full upstream plans.
+    return {
+      ...variant,
+      staleness: { staleFrom: "anchor", staleDiagnosticIds: [], previousArtifactDigests: [] },
+      anchorPlan: { ...variant.anchorPlan, phraseAnchorPlans: [phrase] },
+    };
+  }
+
+  it("requires the Anchor-owned vocabulary, pitch class, and Lead interval class on passing and neighbour plans", async () => {
+    expect(validateArrangementVariant(await variantWith(nct))).toBe(true);
+    expect(validateArrangementVariant(await variantWith({ ...nct, kind: "neighbor", vocabulary: "colour-parallel", leadIntervalClass: 6 }))).toBe(true);
+    const { vocabulary, ...withoutVocabulary } = nct;
+    void vocabulary;
+    expect(validateArrangementVariant(await variantWith(withoutVocabulary))).toBe(false);
+    expect(validateArrangementVariant(await variantWith({ ...nct, vocabulary: "diatonic-parallel" }))).toBe(false);
+    expect(validateArrangementVariant(await variantWith({ ...nct, pitchClass: { step: "H", alter: 0 } }))).toBe(false);
+    expect(validateArrangementVariant(await variantWith({ ...nct, pitchClass: { step: "F", alter: 0, octave: 4 } }))).toBe(false);
+    expect(validateArrangementVariant(await variantWith({ ...nct, leadIntervalClass: 5 }))).toBe(false);
+    expect(validateArrangementVariant(await variantWith({ ...nct, extra: true }))).toBe(false);
+  });
+
+  it("keeps anticipation and suspension plans free of the generated passing/neighbour fields", async () => {
+    const { direction, vocabulary, pitchClass, leadIntervalClass, ...base } = nct;
+    void direction; void vocabulary; void pitchClass; void leadIntervalClass;
+    expect(validateArrangementVariant(await variantWith({ ...base, kind: "anticipation" }))).toBe(true);
+    expect(validateArrangementVariant(await variantWith({ ...base, kind: "suspension", resolutionDirection: "down" }))).toBe(true);
+    expect(validateArrangementVariant(await variantWith({ ...base, kind: "anticipation", vocabulary: "lead-parallel" }))).toBe(false);
   });
 });

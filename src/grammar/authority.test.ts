@@ -11,18 +11,18 @@ import {
   loadFrozenWagAuthority,
   WAG_OWNED_CONFIG_DIGEST_BINDINGS,
 } from "./authority";
-import grammarPayload from "./worship-arrangement-grammar-v1.0.1.canonical.json";
+import grammarPayload from "./worship-arrangement-grammar-v1.1.0.canonical.json";
 
 const FILE_DIGESTS = {
-  "README_APPLY.md": "5c8c704fc0e5ab51adb628022aeaf7e97b33b287610b1fd5533a177b65fd4ede",
-  "docs/WORSHIP_ARRANGEMENT_GRAMMAR_v1.md": "ee09ded709273cc6468f1fd3f1df319d04458716f6ad911a878bffdb9b4498d5",
-  "docs/WORSHIP_ARRANGEMENT_GRAMMAR_v1.freeze.json": "3ded5968b34d7fbd48a3f58f22b67370a8ec4ea36fbd4e0ed834c81d5ed080ba",
-  "src/grammar/worship-arrangement-grammar-v1.0.1.canonical.json": "676780f8ceacda6d88c5724156f84f95fb5b337b4d13d16342f5342cb617330d",
+  "README_APPLY.md": "b06afa05652d8339fded625cf8938d11bb28abfd241029d9f19e9f9dfb686422",
+  "docs/WORSHIP_ARRANGEMENT_GRAMMAR_v1.md": "259042ddb1591110cfd6b3823e4376cda448995d3925be69d7dcd9728025ba3c",
+  "docs/WORSHIP_ARRANGEMENT_GRAMMAR_v1.freeze.json": "e3fccdfe445f077317487911361c2c5fd988676fc1c00b61209e98b2f7e24ea2",
+  "src/grammar/worship-arrangement-grammar-v1.1.0.canonical.json": "ab5172d5d1e202fbd373bc68e75df2e4382b27fafcceb10aaa471528a4120b31",
   "src/grammar/wag-v1-diagnostic-baseline.canonical.json": "0fa15cf0652e41b1509df0f8d140bfa165726a6799a83b19eed59b58dbbbab4c",
   "src/grammar/wag-v1-diagnostic-extension.canonical.json": "4be25a0ae3cc28812b85da585e1ef6f0aa2f0ce5fc560e34177aa49eee06379b",
 } as const;
 
-describe("frozen WAG v1.0.1 authority", () => {
+describe("frozen WAG v1.1 authority", () => {
   it("installs every contract artifact byte-identically", async () => {
     for (const [path, expected] of Object.entries(FILE_DIGESTS)) {
       const bytes = await readFile(join(process.cwd(), path));

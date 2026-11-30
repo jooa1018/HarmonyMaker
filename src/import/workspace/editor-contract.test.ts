@@ -22,6 +22,20 @@ function score(first = note(), second = note("", "D"), otherPart = false) {
   return `<score-partwise><part-list><score-part id="P1"><part-name>Fixture</part-name></score-part>${otherPart ? '<score-part id="P2"><part-name>Other part</part-name></score-part>' : ""}</part-list>${part("P1")}${otherPart ? part("P2") : ""}</score-partwise>`;
 }
 async function start(xml = score()) { return createScoreWorkspace(await originFromMusicXml(new TextEncoder().encode(xml), "editor-fixture.musicxml"), V, "workspace:editor-contract"); }
+// A workspace history seal covers the algorithm-version registry it was created under. The frozen public proof below was
+// generated while the WAG 1.0.1 engine versions were current, so it pins that registry; later WAG identity bumps change
+// the application registry V but must not change the proof's inputs (its digests stay exactly as generated).
+const V_AT_FROZEN_PROOF: typeof V = {
+  ...V,
+  plannerVersion: "planner-v2-wag1-v0-r1",
+  grammarVersion: "grammar-v1.0.1",
+  activityPlannerVersion: "activity-planner-v2-lead-coupled-v0-r1",
+  anchorPlannerVersion: "anchor-planner-v2-b15-local-v0-r1",
+  solverVersion: "solver-v2-b15-local-v0-r1",
+  assemblerVersion: "assembler-v2-lasc-v0-r1",
+  validatorVersion: "validator-v2-lasi-v0-r1",
+  metricsVersion: "metrics-v2-lasi-v0-r1",
+};
 async function act(workspace: ScoreWorkspace, command: WorkspaceCommand) {
   return applyWorkspaceCommand(workspace, workspace, command, { id: `op:${workspace.revision}`, note: "직접 작성한 시험 원본 위치를 대조한 명시 편집", actor: "ui-test", at: "2026-09-13T00:00:00.000Z" });
 }
@@ -197,7 +211,7 @@ describe("explicit workspace editor contracts", () => {
   it("replays the frozen public pre-editor proof produced by ba5a985 without changing its seed or operation digests", async () => {
     // Generated once with ba5a985's model/edit/journal/review code loaded from
     // git, using this public fixture. This is not a private A validation claim.
-    let workspace = await start();
+    let workspace = await createScoreWorkspace(await originFromMusicXml(new TextEncoder().encode(score()), "editor-fixture.musicxml"), V_AT_FROZEN_PROOF, "workspace:editor-contract");
     expect(workspace.digest).toBe("60b9d9321a6f1ceac0e6fba0c067219574fe03da6934a28d8077a8eacbd4691c");
     expect(workspace.historyDigest).toBe("57d426d1d475c031fdb93010b6ec553949d2c4dee6fe50ecb804ea4f49fd585f");
     workspace = await act(workspace, { kind: "title", title: "Frozen public legacy proof" });

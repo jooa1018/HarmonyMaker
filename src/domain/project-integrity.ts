@@ -559,7 +559,13 @@ function nctSemanticProjection(
   };
   requireIntegrity(common.preparation !== undefined && common.resolution !== undefined, "NCT endpoint reference is missing", "STALE_REFERENCE");
   return nct.kind === "passing" || nct.kind === "neighbor"
-    ? { ...common, direction: nct.direction }
+    ? {
+      ...common,
+      direction: nct.direction,
+      vocabulary: nct.vocabulary,
+      pitchClass: { step: nct.pitchClass.step, alter: nct.pitchClass.alter },
+      leadIntervalClass: nct.leadIntervalClass,
+    }
     : nct.kind === "suspension"
       ? { ...common, resolutionDirection: nct.resolutionDirection }
       : common;

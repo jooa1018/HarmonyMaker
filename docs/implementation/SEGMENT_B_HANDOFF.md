@@ -1,5 +1,7 @@
 # Segment B handoff
 
+> 이 문서의 `KEEP_WAG_V1_0_1`과 v1.0.1 hash는 역사 기록이며, 현재 권위는 WAG 1.1.0이다(설계: `docs/implementation/WAG_v1.1_PHRASE_PLANNING_DESIGN.md`). 아래 본문은 역사 증거로 수정하지 않는다.
+
 ## Checkpoint
 
 - Exact Segment A base SHA: `a32b5eaf99ba6d1b73f0d0202d4580c912a26b76`

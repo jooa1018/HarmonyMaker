@@ -33,6 +33,7 @@ import {
   WorkspaceRouteController,
 } from "../../product/workspace-route-state";
 import { activeOutputEditsForCandidate, canonicalLockScopeKey, canonicalLockTargets, lockFromCanonicalTarget, outputEditTargetId, staleBoundaryPresentation, upsertCanonicalStageLock, upsertEditedSnapshotHistory, type UiStageLock } from "../../product/workspace-controls";
+import { regenerationNeededNotice } from "../../product/workspace-notices";
 import { ProductPracticePlayer } from "../../product/ProductPracticePlayer";
 import styles from "./workspace.module.css";
 import { ProjectLibrary } from "./ProjectLibrary";
@@ -429,6 +430,7 @@ export function WorkspaceClient() {
   const snapshots = variant?.lifecycle === "generation-attempted" ? variant.editedSnapshots : [];
   const activeId = variant?.lifecycle === "generation-attempted" ? variant.activeArrangement?.kind === "candidate" ? variant.activeArrangement.candidateId : variant.activeArrangement?.snapshotId : undefined;
   const status = variant?.lifecycle === "generation-attempted" ? variant.generationResult.status : variant?.lifecycle ?? "empty";
+  const regenerationNotice = regenerationNeededNotice(variant);
 
   return <>
     <p><Link href="/workspace">← 저장한 프로젝트 · 파일 열기</Link></p>
@@ -439,6 +441,7 @@ export function WorkspaceClient() {
 
     <section className="panel">
       <h2>1. Setup · generation</h2>
+      {regenerationNotice ? <p className="status" role="status" data-testid="regeneration-needed-notice">{regenerationNotice.messageKo}</p> : null}
       <div className={styles.controls}><label>Preset <select value={presetId} onChange={(event) => void choosePreset(event.target.value as ArrangementPresetId)}>{PRESETS.map((value) => <option value={value} key={value}>{value}</option>)}</select></label><button className="primary" type="button" disabled={busy} onClick={() => void generate()}>{busy ? "실행 중…" : variant?.staleness ? `${variant.staleness.staleFrom}부터 재생성` : "정본 화음 생성"}</button></div>
       <dl className={styles.grid}><div><dt>상태</dt><dd data-testid="generation-status">{status}</dd></div><div><dt>가수 / track</dt><dd>{project.performers.length} / {project.trackPlans.length}</dd></div><div><dt>candidate</dt><dd>{candidates.length}</dd></div><div><dt>stale boundary / regeneration</dt><dd data-testid="stale-boundary">{staleBoundaryPresentation(variant ? regenerationBoundary(variant) : "none")}</dd></div></dl>
       <ul>{project.assignments.map((assignment) => <li key={assignment.trackPlanId}>{assignment.trackPlanId} → {project.performers.find((item) => item.id === assignment.performerId)?.displayName}</li>)}</ul>

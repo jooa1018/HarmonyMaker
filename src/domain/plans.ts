@@ -4,7 +4,7 @@ import type { SemanticDigest } from "./digest/canonical";
 import type { Diagnostic } from "./diagnostics";
 import type { EffectiveChordTimeline } from "./harmony/chord-timeline";
 import type { GeneratedTrackOrdinal, TrackRoleSegment, VocalPlacementRole } from "./performer";
-import type { PitchRange } from "./pitch";
+import type { PitchRange, SpelledPitchClass } from "./pitch";
 import type { BasisPoints, CostUnit, DurationRateMetric, ExtendedBasisPoints, ExtendedCountRateMetric } from "./rates";
 import type { SourceLeadAtomization, LeadAtomReference } from "./source/atomization";
 import type { PhraseRegion, SectionOccurrence, SectionType, SectionVariant } from "./source/model";
@@ -43,9 +43,19 @@ export interface ActivityDensityMetrics { readonly participationCoverage: Durati
 export interface PhraseActivityPlan { readonly id: string; readonly phraseId: string; readonly intentId: string; readonly activitySpans: readonly VoiceActivitySpan[]; readonly attackEvents: readonly VoiceAttackEvent[]; readonly realizedMetrics: ActivityDensityMetrics; readonly decisionEvidence: readonly LocalRestDecisionEvidence[] }
 export interface ArrangementActivityPlan { readonly stage: "activity-realized"; readonly presetId: ArrangementPresetId; readonly intentPlanDigest: SemanticDigest; readonly activityInputDigest: SemanticDigest; readonly activityPlannerVersion: string; readonly activityPlannerConfigDigest: SemanticDigest; readonly diagnosticRegistryVersion: string; readonly diagnosticRegistryDigest: SemanticDigest; readonly sourceLeadAtomizationDigest: SemanticDigest; readonly effectiveConfigDigest: SemanticDigest; readonly presetProfileDigest: SemanticDigest; readonly phraseActivityPlans: readonly PhraseActivityPlan[]; readonly activityPlanDigest: SemanticDigest }
 export type NonChordToneKind = "passing" | "neighbor" | "anticipation" | "suspension";
+export type GeneratedNctVocabulary = "lead-parallel" | "colour-parallel";
 interface NonChordTonePlanBase { readonly id: string; readonly trackPlanId: string; readonly position: MusicalPosition; readonly contextChordSpanId: string; readonly targetChordSpanId: string; readonly resolutionDirectiveId: string; readonly resolutionDeadline: MusicalPosition }
 export type NonChordTonePlan =
-  | (NonChordTonePlanBase & { readonly kind: "passing" | "neighbor"; readonly preparationDirectiveId: string; readonly direction: "up" | "down" })
+  | (NonChordTonePlanBase & {
+    readonly kind: "passing" | "neighbor";
+    readonly preparationDirectiveId: string;
+    readonly direction: "up" | "down";
+    readonly vocabulary: GeneratedNctVocabulary;
+    /** Anchor-owned semantic tone of the generated NCT; the Solver may not choose another spelling. */
+    readonly pitchClass: SpelledPitchClass;
+    /** Simple generic interval class between the NCT and the Lead pitch. */
+    readonly leadIntervalClass: 3 | 6;
+  })
   | (NonChordTonePlanBase & { readonly kind: "anticipation"; readonly preparationDirectiveId: string })
   | (NonChordTonePlanBase & { readonly kind: "suspension"; readonly preparationDirectiveId: string; readonly resolutionDirection: "down" | "up" });
 export type HarmonyAnchorDirective =

@@ -4,7 +4,7 @@ import {
   resolveEffectiveArrangementConfig,
   type ArrangementPresetId,
 } from "../domain/config";
-import { digestMusicalSourceComponents } from "../domain/digest/source";
+import { digestMusicalSource } from "../domain/digest/source";
 import { semanticDigest } from "../domain/digest/canonical";
 import { computeSourceProvenanceDigest } from "../domain/source/provenance";
 import { fraction, type Fraction } from "../domain/fraction";
@@ -35,6 +35,7 @@ import {
 } from "../domain/performer";
 import type { PitchRange, SpelledPitch } from "../domain/pitch";
 import { atomizeSourceLead } from "../domain/source/atomization";
+import { normalizeSongSourceDocument } from "../domain/source/normalize";
 import type {
   LeadEvent,
   LyricToken,
@@ -92,6 +93,15 @@ export const REQUIRED_SEGMENT_B_FIXTURE_IDS = [
   "hm-segment-b-accompaniment-nc-v0",
   "hm-segment-b-accompaniment-parity-v0",
   "hm-segment-b-validator-corruption-matrix-v0",
+  "hm-v1-1-greedy-dead-end-resolved-v0",
+  "hm-v1-1-lead-parallel-passing-lower-v0",
+  "hm-v1-1-colour-candidate-v0",
+  "hm-v1-1-phrase-final-v0",
+  "hm-v1-1-pair-conditioned-v0",
+  "hm-v1-1-nct-anchor-lock-v0",
+  "hm-v1-1-nct-pitch-lock-valid-v0",
+  "hm-v1-1-nct-pitch-lock-invalid-v0",
+  "hm-v1-1-reachability-activity-lock-v0",
 ] as const;
 
 export type SegmentBFixtureId = (typeof REQUIRED_SEGMENT_B_FIXTURE_IDS)[number];
@@ -111,7 +121,7 @@ export const SEGMENT_B_FIXTURE_EXPECTATIONS: Readonly<Record<SegmentBFixtureId, 
     "hm-original-slash-chord-v0": { fixtureId: "hm-original-slash-chord-v0", expectedStatus: "complete", expectedOutcome: "slash-bass-does-not-expand-vocal-tones" },
     "hm-original-sus-omission-v0": { fixtureId: "hm-original-sus-omission-v0", expectedStatus: "complete", expectedOutcome: "suspension-and-omission-preserved" },
     "hm-original-add9-v0": { fixtureId: "hm-original-add9-v0", expectedStatus: "complete", expectedOutcome: "explicit-add9-candidate-preserved" },
-    "hm-original-lead-nct-passing-v0": { fixtureId: "hm-original-lead-nct-passing-v0", expectedStatus: "complete", expectedOutcome: "legal-continuation-precedes-generic-relation" },
+    "hm-original-lead-nct-passing-v0": { fixtureId: "hm-original-lead-nct-passing-v0", expectedStatus: "complete", expectedOutcome: "lead-parallel-passing-nct" },
     "hm-original-held-common-tone-v0": { fixtureId: "hm-original-held-common-tone-v0", expectedStatus: "complete", expectedOutcome: "held-syllable-common-tone" },
     "hm-original-held-no-common-upper-v0": { fixtureId: "hm-original-held-no-common-upper-v0", expectedStatus: "complete", expectedOutcome: "upper-chord-boundary-transition-without-new-lyric" },
     "hm-original-held-no-common-lower-v0": { fixtureId: "hm-original-held-no-common-lower-v0", expectedStatus: "complete", expectedOutcome: "lower-chord-boundary-transition-without-new-lyric" },
@@ -149,6 +159,15 @@ export const SEGMENT_B_FIXTURE_EXPECTATIONS: Readonly<Record<SegmentBFixtureId, 
     "hm-segment-b-accompaniment-nc-v0": { fixtureId: "hm-segment-b-accompaniment-nc-v0", expectedStatus: "complete", expectedOutcome: "nc-accompaniment-silence" },
     "hm-segment-b-accompaniment-parity-v0": { fixtureId: "hm-segment-b-accompaniment-parity-v0", expectedStatus: "complete", expectedOutcome: "accompaniment-timeline-and-config-parity" },
     "hm-segment-b-validator-corruption-matrix-v0": { fixtureId: "hm-segment-b-validator-corruption-matrix-v0", expectedStatus: "blocked", expectedOutcome: "independent-validator-rejects-corruption-matrix", expectedDiagnostic: "CANDIDATE_PROJECTION_INVALID" },
+    "hm-v1-1-greedy-dead-end-resolved-v0": { fixtureId: "hm-v1-1-greedy-dead-end-resolved-v0", expectedStatus: "complete", expectedOutcome: "forward-reachability-finds-the-chord-tone-path-the-greedy-selector-missed" },
+    "hm-v1-1-lead-parallel-passing-lower-v0": { fixtureId: "hm-v1-1-lead-parallel-passing-lower-v0", expectedStatus: "complete", expectedOutcome: "lower-lead-parallel-passing-nct" },
+    "hm-v1-1-colour-candidate-v0": { fixtureId: "hm-v1-1-colour-candidate-v0", expectedStatus: "complete", expectedOutcome: "colour-parallel-candidate-offered-in-full-only" },
+    "hm-v1-1-phrase-final-v0": { fixtureId: "hm-v1-1-phrase-final-v0", expectedStatus: "complete", expectedOutcome: "phrase-final-chord-tone-third-or-sixth" },
+    "hm-v1-1-pair-conditioned-v0": { fixtureId: "hm-v1-1-pair-conditioned-v0", expectedStatus: "complete", expectedOutcome: "lower-conditioned-on-upper-single-line" },
+    "hm-v1-1-nct-anchor-lock-v0": { fixtureId: "hm-v1-1-nct-anchor-lock-v0", expectedStatus: "complete", expectedOutcome: "anchor-chord-tone-lock-removes-nct" },
+    "hm-v1-1-nct-pitch-lock-valid-v0": { fixtureId: "hm-v1-1-nct-pitch-lock-valid-v0", expectedStatus: "complete", expectedOutcome: "pitch-lock-on-the-planned-nct-pitch" },
+    "hm-v1-1-nct-pitch-lock-invalid-v0": { fixtureId: "hm-v1-1-nct-pitch-lock-invalid-v0", expectedStatus: "blocked", expectedOutcome: "pitch-lock-off-the-planned-nct-blocked", expectedReason: "LOCK_INDUCED_NO_LEGAL_CANDIDATE", expectedDiagnostic: "STAGE_LOCK_SCOPE_INVALID" },
+    "hm-v1-1-reachability-activity-lock-v0": { fixtureId: "hm-v1-1-reachability-activity-lock-v0", expectedStatus: "blocked", expectedOutcome: "independent-note-lock-on-unreachable-decision-blocked", expectedReason: "LOCK_INDUCED_NO_LEGAL_CANDIDATE", expectedDiagnostic: "STAGE_LOCK_SCOPE_INVALID" },
   });
 
 export const pitch = (
@@ -295,20 +314,23 @@ export async function createWagFixtureInput(options: WagFixtureOptions = {}): Pr
     sectionOccurrences: [sectionOccurrence],
     phraseRegions: [phrase],
   };
-  const revisionDigest = await digestMusicalSourceComponents(sourceComponents);
   const rights = { basis: "self-authored" as const, allowedUses: ["evaluation", "generation", "share"] as const };
-  const source: SongSourceDocument = {
+  // The Source is normalized before it is digested: normalization orders lead events by canonical projection (duration
+  // first), so a document whose events are listed in time order digests differently when durations are mixed.
+  const draft: SongSourceDocument = normalizeSongSourceDocument({
     schemaVersion: 9,
     documentId: `fixture:${fixtureId}`,
     revisionOrdinal: 0,
-    revisionDigest,
+    revisionDigest: "" as never,
     revisionHistory: [],
     revisionHistoryDigest: await semanticDigest({ projectionSchema: "hm-fixture-revision-history-v1", fixtureId }),
     sourceProvenanceDigest: await computeSourceProvenanceDigest({ rights }),
     title: fixtureId,
     ...sourceComponents,
     rights,
-  };
+  });
+  const revisionDigest = await digestMusicalSource(draft);
+  const source: SongSourceDocument = { ...draft, revisionDigest };
   const [sourceChordProjectionDigest, performanceSequenceDigest] = await Promise.all([
     digestSourceChordProjection(source.sourceMeasures),
     digestPerformanceSequence(source.performanceSequence, source.sourceMeasures),
@@ -384,6 +406,26 @@ export async function createWagFixtureInput(options: WagFixtureOptions = {}): Pr
   };
 }
 
+/** Lead of `hm-v1-1-colour-candidate-v0`: E4 for a beat, G4 and A4 for half a beat each, then G4 for two beats. */
+const COLOUR_CANDIDATE_LEAD: readonly FixtureLeadNote[] = [
+  { onset: fraction(0), duration: fraction(1), pitch: pitch("E", 4), lyric: "la" },
+  { onset: fraction(1), duration: fraction(1, 2), pitch: pitch("G", 4), lyric: "la" },
+  { onset: fraction(3, 2), duration: fraction(1, 2), pitch: pitch("A", 4), lyric: "la" },
+  { onset: fraction(2), duration: fraction(2), pitch: pitch("G", 4), lyric: "la" },
+];
+
+/** The colour-candidate input for the standard and full presets (the fixture itself is materialized for full). */
+export function createColourCandidateFixtureInput(presetId: ArrangementPresetId): Promise<WagLifecycleInput> {
+  return createWagFixtureInput({
+    fixtureId: "hm-v1-1-colour-candidate-v0",
+    presetId,
+    maxHarmonyTracks: 1,
+    generatedRanges: [{ low: pitch("D", 4), high: pitch("C", 6) }],
+    leadNotes: COLOUR_CANDIDATE_LEAD,
+    chords: [{ onset: fraction(0), symbol: "C" }],
+  });
+}
+
 export async function materializeSegmentBFixture(fixtureId: SegmentBFixtureId): Promise<{
   readonly input: WagLifecycleInput;
   readonly expected: SegmentBFixtureExpectation;
@@ -415,12 +457,34 @@ export async function materializeSegmentBFixture(fixtureId: SegmentBFixtureId): 
       case "hm-original-lead-only-negative-v0": return { fixtureId, generatedRanges: [{ low: pitch("E", 4), high: pitch("E", 4) }], maxHarmonyTracks: 1, chords: [{ onset: fraction(0), symbol: "C" }, { onset: fraction(1), symbol: "G" }] };
       case "hm-original-accidental-root-spelling-v0": return { fixtureId, chords: [{ onset: fraction(0), symbol: "Ebm" }], generatedRanges: pair, maxHarmonyTracks: 2 };
       case "hm-original-unrepresentable-spelling-v0": return { fixtureId, chords: [{ onset: fraction(0), symbol: "C##(#9)" }], generatedRanges: pair, maxHarmonyTracks: 2 };
-      case "hm-original-activity-hard-leap-dead-end-v0": return { fixtureId, generatedRanges: [{ low: pitch("E", 4), high: pitch("C", 5) }], maxHarmonyTracks: 1, leadNotes: [
+      case "hm-original-activity-hard-leap-dead-end-v0":
+      case "hm-v1-1-reachability-activity-lock-v0": return { fixtureId, generatedRanges: [{ low: pitch("E", 4), high: pitch("D", 5) }], maxHarmonyTracks: 1, leadNotes: [
+        { onset: fraction(0), duration: fraction(1), pitch: pitch("D", 4), lyric: "la" },
+        { onset: fraction(1), duration: fraction(1), pitch: pitch("B", 4), lyric: "la" },
+        { onset: fraction(2), duration: fraction(2), pitch: pitch("C", 4), lyric: "la" },
+      ], chords: [{ onset: fraction(0), symbol: "Eno3no5" }, { onset: fraction(1), symbol: "Cno3no5" }, { onset: fraction(2), symbol: "C" }] };
+      case "hm-v1-1-greedy-dead-end-resolved-v0": return { fixtureId, generatedRanges: [{ low: pitch("E", 4), high: pitch("C", 5) }], maxHarmonyTracks: 1, leadNotes: [
         { onset: fraction(0), duration: fraction(1), pitch: pitch("C", 4), lyric: "la" },
         { onset: fraction(1), duration: fraction(1), pitch: pitch("B", 4), lyric: "la" },
         { onset: fraction(2), duration: fraction(2), pitch: pitch("C", 4), lyric: "la" },
       ], chords: [{ onset: fraction(0), symbol: "C" }] };
+      case "hm-v1-1-lead-parallel-passing-lower-v0": return { fixtureId, generatedRanges: lower, maxHarmonyTracks: 1 };
+      case "hm-v1-1-colour-candidate-v0": return { fixtureId, presetId: "full", generatedRanges: upper, maxHarmonyTracks: 1, leadNotes: COLOUR_CANDIDATE_LEAD, chords: [{ onset: fraction(0), symbol: "C" }] };
+      case "hm-v1-1-phrase-final-v0": return { fixtureId, presetId: "standard", generatedRanges: upper, maxHarmonyTracks: 1, leadNotes: [
+        { onset: fraction(0), duration: fraction(1), pitch: pitch("A", 4), lyric: "la" },
+        { onset: fraction(1), duration: fraction(1), pitch: pitch("F", 4), lyric: "la" },
+        { onset: fraction(2), duration: fraction(1), pitch: pitch("D", 4), lyric: "la" },
+        { onset: fraction(3), duration: fraction(1), pitch: pitch("C", 4), lyric: "la" },
+      ], chords: [{ onset: fraction(0), symbol: "F" }, { onset: fraction(2), symbol: "G" }, { onset: fraction(3), symbol: "C" }] };
+      case "hm-v1-1-nct-anchor-lock-v0":
+      case "hm-v1-1-nct-pitch-lock-valid-v0":
+      case "hm-v1-1-nct-pitch-lock-invalid-v0": return { fixtureId, leadNotes: [
+        { onset: fraction(0), duration: fraction(1), pitch: pitch("C", 4), lyric: "la" },
+        { onset: fraction(1), duration: fraction(1), pitch: pitch("D", 4), lyric: "la" },
+        { onset: fraction(2), duration: fraction(2), pitch: pitch("E", 4), lyric: "la" },
+      ], generatedRanges: upper, maxHarmonyTracks: 1 };
       case "hm-segment-b-two-singer-bijections-v0":
+      case "hm-v1-1-pair-conditioned-v0":
       case "hm-segment-b-pair-accepted-v0":
       case "hm-segment-b-upper-dropout-v0":
       case "hm-segment-b-lower-dropout-v0":
@@ -455,6 +519,19 @@ export async function materializeSegmentBFixture(fixtureId: SegmentBFixtureId): 
     const anchorLock: AnchorLock = { id: `lk:${input.effectiveConfig.presetId}:fixture:anchor:0`, kind: "anchor-chord-tone", presetId: input.effectiveConfig.presetId, phraseId, trackPlanId: "track:h1", position: firstAtom.range.start, chordSpanId: firstSpan.id, selectedTone };
     const solver = fixtureId.includes("lock-induced") ? [{ id: `lk:${input.effectiveConfig.presetId}:fixture:pitch:0`, kind: "pitch", presetId: input.effectiveConfig.presetId, phraseId, trackPlanId: "track:h1", position: firstAtom.range.start, pitch: pitch("G", 4) } satisfies PitchLock] : [];
     input = { ...input, locks: { ...noLocks, anchor: [anchorLock], solver } };
+  }
+  if (fixtureId === "hm-v1-1-nct-anchor-lock-v0" && firstSpan.parseResult.status === "ok") {
+    const selectedTone = firstSpan.parseResult.chord.tones.find((tone) => tone.degree === 5) ?? firstSpan.parseResult.chord.tones[0];
+    const anchorLock: AnchorLock = { id: `lk:${input.effectiveConfig.presetId}:fixture:anchor:0`, kind: "anchor-chord-tone", presetId: input.effectiveConfig.presetId, phraseId, trackPlanId: "track:h1", position: input.sourceLeadAtomization.atoms[1].range.start, chordSpanId: firstSpan.id, selectedTone };
+    input = { ...input, locks: { ...noLocks, anchor: [anchorLock] } };
+  }
+  if (["hm-v1-1-nct-pitch-lock-valid-v0", "hm-v1-1-nct-pitch-lock-invalid-v0"].includes(fixtureId)) {
+    const lock: PitchLock = { id: `lk:${input.effectiveConfig.presetId}:fixture:pitch:0`, kind: "pitch", presetId: input.effectiveConfig.presetId, phraseId, trackPlanId: "track:h1", position: input.sourceLeadAtomization.atoms[1].range.start, pitch: fixtureId.includes("invalid") ? pitch("F", 4, 1) : pitch("F", 4) };
+    input = { ...input, locks: { ...noLocks, solver: [lock] } };
+  }
+  if (fixtureId === "hm-v1-1-reachability-activity-lock-v0") {
+    const lock: ActivityLock = { id: `lk:${input.effectiveConfig.presetId}:fixture:activity:0`, kind: "activity", presetId: input.effectiveConfig.presetId, phraseId, trackPlanId: "track:h1", range: input.sourceLeadAtomization.atoms[1].range, activity: { state: "independent-note", behavior: "independent-harmony" } };
+    input = { ...input, locks: { ...noLocks, activity: [lock] } };
   }
   if (["hm-segment-b-pitch-lock-valid-v0", "hm-segment-b-pitch-lock-invalid-v0"].includes(fixtureId)) {
     const lock: PitchLock = { id: `lk:${input.effectiveConfig.presetId}:fixture:pitch:0`, kind: "pitch", presetId: input.effectiveConfig.presetId, phraseId, trackPlanId: "track:h1", position: firstAtom.range.start, pitch: fixtureId.includes("invalid") ? pitch("C", 8) : pitch("E", 4) };

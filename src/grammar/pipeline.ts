@@ -12,6 +12,7 @@ import { digestGenerationInput } from "../domain/digest/stages";
 import {
   addFractions,
   compareFractions,
+  divideFractions,
   fraction,
   type Fraction,
 } from "../domain/fraction";
@@ -24,7 +25,7 @@ import {
   type CountRateMetric,
   type DurationRateMetric,
 } from "../domain/rates";
-import { comparePositions, compareRanges, type MusicalRange } from "../domain/time";
+import { comparePositions, compareRanges, type MusicalPosition, type MusicalRange } from "../domain/time";
 import type { VocalPlacementRole } from "../domain/performer";
 import {
   placementRoleFor,
@@ -34,6 +35,7 @@ import {
   type PreparedWagLifecycle,
   type WagLifecycleInput,
 } from "./lifecycle";
+import { genericIntervalClass } from "./phrase-planner";
 import {
   immutableTrackProjectionEqual,
   type SolvedWagDecision,
@@ -52,13 +54,17 @@ export interface WagMarginalMetrics {
   readonly participationCoverage: DurationRateMetric;
   readonly localRestFallbackDuration: Fraction;
   readonly localRestFallbackCount: number;
+  /** Sounding time whose generic interval to the Lead is a 3rd or 6th. */
   readonly thirdSixthRelationDuration: Fraction;
-  readonly legalContinuationCount: number;
-  readonly legalContinuationDuration: Fraction;
-  readonly lowMotionCount: number;
-  readonly lowMotionDuration: Fraction;
-  readonly contextualChordToneCount: number;
-  readonly contextualChordToneDuration: Fraction;
+  /** Consecutive decisions of a phrase that repeat the same pitch. */
+  readonly holdCount: number;
+  readonly holdDuration: Fraction;
+  readonly generatedNctCount: number;
+  readonly generatedNctDuration: Fraction;
+  readonly colourNctCount: number;
+  /** Phrase-final decisions that are chord tones at a generic 3rd or 6th below/above the Lead, and all phrase-final decisions. */
+  readonly phraseFinalThirdSixthCount: number;
+  readonly phraseFinalCount: number;
   readonly hardRangeDuration: Fraction;
   readonly comfortableRangeDuration: Fraction;
   readonly preferredRangeDuration: Fraction;
@@ -90,6 +96,11 @@ export interface WagPairMetrics {
   readonly overlapDuration: Fraction;
   readonly threeDistinctPitchDuration: Fraction;
   readonly threeDistinctPitchDecisionCount: number;
+  /** Time in which the Lead and both harmonies sound with fewer than three distinct pitch classes. */
+  readonly fewerThanThreePitchClassDuration: Fraction;
+  /** Consecutive decisions of a phrase in which both harmonies change pitch, and those that are parallel P1/P8 or P5. */
+  readonly jointMoveCount: number;
+  readonly parallelPerfectCount: number;
   readonly dropoutParity: boolean;
   readonly upperLowerSpreadSemitones: readonly number[];
 }
@@ -169,16 +180,20 @@ function marginalMetrics(
   let preferredLeapExcessSemitoneSum = 0;
   let totalMotionSemitones = 0;
   let previous: SpelledPitch | undefined;
+  let previousPhraseId: string | undefined;
   let previousRelation: number | undefined;
   let currentRun = 0;
   let longestRepeatedDirectedRelationRun = 0;
   for (const decision of track.decisions) {
-    if (!decision.selectedPitch) {
+    // A rest and a canonical phrase boundary both release ordinary leap continuity (WAG §9.6, §9.7, §13.1; no lock
+    // kind sustains across a phrase boundary, §14.5). The validator's §19.2 key counts moves the same way.
+    if (!decision.selectedPitch || decision.phraseId !== previousPhraseId) {
       previous = undefined;
       previousRelation = undefined;
       currentRun = 0;
-      continue;
     }
+    previousPhraseId = decision.selectedPitch ? decision.phraseId : undefined;
+    if (!decision.selectedPitch) continue;
     if (previous) {
       const leap = Math.abs(pitchMidiNumber(decision.selectedPitch) - pitchMidiNumber(previous));
       maxLeapSemitones = Math.max(maxLeapSemitones, leap);
@@ -194,22 +209,46 @@ function marginalMetrics(
     previousRelation = relation;
     previous = decision.selectedPitch;
   }
-  const familyDuration = (family: SolvedWagDecision["candidateFamily"]): Fraction =>
-    sumDurations(prepared, sounding, (decision) => decision.candidateFamily === family);
-  const familyCount = (family: SolvedWagDecision["candidateFamily"]): number =>
-    sounding.filter((decision) => decision.candidateFamily === family).length;
+  const thirdOrSixth = (decision: SolvedWagDecision): boolean => {
+    if (!decision.selectedPitch || !decision.leadPitch) return false;
+    const generic = genericIntervalClass(decision.selectedPitch, decision.leadPitch);
+    return generic === 3 || generic === 6;
+  };
+  let holdCount = 0;
+  let holdDuration = ZERO;
+  let phraseFinalCount = 0;
+  let phraseFinalThirdSixthCount = 0;
+  sounding.forEach((decision, index) => {
+    const following = sounding[index + 1];
+    const hasLaterSoundInPhrase = following !== undefined && following.phraseId === decision.phraseId;
+    // A repeated pitch inside a phrase (design D3: a hold is a zero-motion move).
+    const previousDecision = sounding[index - 1];
+    if (previousDecision && previousDecision.phraseId === decision.phraseId
+      && comparePositions(previousDecision.range.end, decision.range.start) === 0
+      && decision.selectedPitch && previousDecision.selectedPitch
+      && pitchMidiNumber(decision.selectedPitch) === pitchMidiNumber(previousDecision.selectedPitch)) {
+      holdCount += 1;
+      holdDuration = addFractions(holdDuration, rangeDuration(decision.range, prepared.measureDurations));
+    }
+    if (hasLaterSoundInPhrase) return;
+    phraseFinalCount += 1;
+    if (decision.candidateKind === "CHORD_TONE" && thirdOrSixth(decision)) phraseFinalThirdSixthCount += 1;
+  });
+  const generated = sounding.filter((decision) => decision.candidateKind !== undefined && decision.candidateKind !== "CHORD_TONE");
+  const anchorNoteCount = sounding.filter((decision) => decision.candidateKind === "CHORD_TONE").length;
   return {
     independentSoundingDuration,
     participationCoverage: durationRate(independentSoundingDuration, denominator),
     localRestFallbackDuration,
     localRestFallbackCount: localRestDecisions.length,
-    thirdSixthRelationDuration: familyDuration("CHORD_AWARE_THIRD_SIXTH"),
-    legalContinuationCount: familyCount("LEGAL_CONTINUATION"),
-    legalContinuationDuration: familyDuration("LEGAL_CONTINUATION"),
-    lowMotionCount: familyCount("LOW_MOTION_CHORD_TONE"),
-    lowMotionDuration: familyDuration("LOW_MOTION_CHORD_TONE"),
-    contextualChordToneCount: familyCount("CONTEXTUAL_CHORD_TONE"),
-    contextualChordToneDuration: familyDuration("CONTEXTUAL_CHORD_TONE"),
+    thirdSixthRelationDuration: sumDurations(prepared, sounding, thirdOrSixth),
+    holdCount,
+    holdDuration,
+    generatedNctCount: generated.length,
+    generatedNctDuration: sumDurations(prepared, generated, () => true),
+    colourNctCount: generated.filter((decision) => decision.candidateKind === "COLOUR_PARALLEL_NCT").length,
+    phraseFinalThirdSixthCount,
+    phraseFinalCount,
     hardRangeDuration: independentSoundingDuration,
     comfortableRangeDuration,
     preferredRangeDuration,
@@ -221,7 +260,7 @@ function marginalMetrics(
     totalMotionSemitones,
     leadProximityDurationBp: percentage(durationRate(leadProximityDuration, denominator)),
     longestRepeatedDirectedRelationRun,
-    sourceChordRespect: countRate(sounding.length, sounding.length),
+    sourceChordRespect: countRate(anchorNoteCount, anchorNoteCount),
     perceptible: track.perceptible,
     ...(sounding[0]?.selectedPitch ? { firstPitch: sounding[0].selectedPitch } : {}),
     ...(sounding.at(-1)?.selectedPitch ? { lastPitch: sounding.at(-1)!.selectedPitch } : {}),
@@ -249,7 +288,7 @@ function candidatePathKey(
   tracks: readonly SolvedWagTrack[],
   ordinals: CandidateOrdinalRegistry,
 ): string {
-  if (tracks.length === 0) return "wag1-local-v1|tx=0";
+  if (tracks.length === 0) return "wag1-phrase-v1|tx=0";
   const uniqueRanges = tracks.flatMap((track) => track.decisions.map((decision) => decision.range))
     .sort(compareRanges)
     .filter((range, index, ranges) => index === 0 || !equalRange(range, ranges[index - 1]));
@@ -262,7 +301,7 @@ function candidatePathKey(
   }
   entries.sort((left, right) => left.decisionOrdinal - right.decisionOrdinal || left.track.trackOrdinal - right.track.trackOrdinal);
   const priorSounding = new Map<string, boolean>();
-  return ["wag1-local-v1", "tx=2", ...entries.map(({ decisionOrdinal, track, decision }) => {
+  return ["wag1-phrase-v1", "tx=2", ...entries.map(({ decisionOrdinal, track, decision }) => {
     const sounding = decision.selectedPitch !== undefined;
     const hadPrior = priorSounding.has(track.trackPlanId);
     const wasSounding = priorSounding.get(track.trackPlanId) ?? false;
@@ -342,7 +381,10 @@ function fullSongMetrics(
   prepared: PreparedWagLifecycle,
   tracks: readonly SolvedWagTrack[],
   diagnostics: readonly Diagnostic[],
+  anchorPlan: ArrangementAnchorPlan,
 ): FullSongMetrics {
+  // Persisted song-level metric: only a rest resets it. src/integrity/candidate-evidence.ts and
+  // edited-snapshot-validation.ts re-derive it with exact equality, so its rule changes only in all three places.
   const maxLeapSemitonesByTrack = Object.fromEntries(tracks.map((track) => {
     let previous: SpelledPitch | undefined;
     let maxLeap = 0;
@@ -356,13 +398,21 @@ function fullSongMetrics(
     }
     return [track.trackPlanId, maxLeap];
   }));
-  const soundingCount = tracks.reduce((count, track) => count + track.decisions.filter((decision) => decision.selectedPitch).length, 0);
+  // Design §7.4 (D30): chord-tone Anchor notes are the Source-respect population; generated NCT notes are excluded.
+  const anchorNoteCount = tracks.reduce((count, track) => count + track.eventPayloads.filter((event) =>
+    event.kind === "note" && event.source === "anchor").length, 0);
+  const trackIds = new Set(tracks.map((track) => track.trackPlanId));
+  const nctPlans = anchorPlan.phraseAnchorPlans.flatMap((phrase) => phrase.nctPlans).filter((plan) => trackIds.has(plan.trackPlanId));
+  const resolvedNctPlanCount = nctPlans.filter((plan) => tracks.find((track) => track.trackPlanId === plan.trackPlanId)
+    ?.eventPayloads.some((event) => event.kind === "note"
+      && event.originDirectiveId === plan.resolutionDirectiveId
+      && comparePositions(event.range.start, plan.resolutionDeadline) <= 0)).length;
   return {
     densityBySectionOccurrence: sectionDensity(prepared, tracks),
     maxLeapSemitonesByTrack,
     hardDiagnosticCount: diagnostics.filter((entry) => entry.severity === "blocking" || entry.severity === "error").length,
-    plannedNctResolution: countRate(0, 0),
-    sourceChordRespect: countRate(soundingCount, soundingCount),
+    plannedNctResolution: countRate(resolvedNctPlanCount, nctPlans.length),
+    sourceChordRespect: countRate(anchorNoteCount, anchorNoteCount),
   };
 }
 
@@ -407,26 +457,45 @@ function pairScreen(
   let overlapDuration = ZERO;
   let threeDistinctPitchDuration = ZERO;
   let threeDistinctPitchDecisionCount = 0;
+  let fewerThanThreePitchClassDuration = ZERO;
+  let jointMoveCount = 0;
+  let parallelPerfectCount = 0;
   const spreads: number[] = [];
-  let overlapMeetsPulse = false;
+  // WAG §18.3 item 9: overlap counted in primary pulses, each overlap decision in the pulse at its own start.
+  let overlapPrimaryPulses = ZERO;
+  let previousPair: { readonly phraseId: string; readonly end: MusicalPosition; readonly upper: number; readonly lower: number } | undefined;
   for (const upperDecision of upper.track.decisions) {
-    if (!upperDecision.selectedPitch || !upperDecision.leadPitch) continue;
     const lowerDecision = lower.track.decisions.find((decision) => equalRange(decision.range, upperDecision.range));
-    if (!lowerDecision?.selectedPitch || !lowerDecision.leadPitch) continue;
+    if (!upperDecision.selectedPitch || !upperDecision.leadPitch || !lowerDecision?.selectedPitch || !lowerDecision.leadPitch) {
+      previousPair = undefined;
+      continue;
+    }
     const upperMidi = pitchMidiNumber(upperDecision.selectedPitch);
     const leadMidi = pitchMidiNumber(upperDecision.leadPitch);
     const lowerMidi = pitchMidiNumber(lowerDecision.selectedPitch);
     if (!(upperMidi > leadMidi && leadMidi > lowerMidi)) return { accepted: false };
     const duration = rangeDuration(upperDecision.range, prepared.measureDurations);
     overlapDuration = addFractions(overlapDuration, duration);
-    if (compareFractions(duration, primaryPulseAt(prepared, upperDecision.range.start)) >= 0) overlapMeetsPulse = true;
+    overlapPrimaryPulses = addFractions(overlapPrimaryPulses, divideFractions(duration, primaryPulseAt(prepared, upperDecision.range.start)));
     if (new Set([upperMidi, leadMidi, lowerMidi]).size === 3) {
       threeDistinctPitchDecisionCount += 1;
       threeDistinctPitchDuration = addFractions(threeDistinctPitchDuration, duration);
     }
+    if (new Set([upperMidi % 12, leadMidi % 12, lowerMidi % 12]).size < 3) {
+      fewerThanThreePitchClassDuration = addFractions(fewerThanThreePitchClassDuration, duration);
+    }
+    if (previousPair && previousPair.phraseId === upperDecision.phraseId
+      && comparePositions(previousPair.end, upperDecision.range.start) === 0
+      && previousPair.upper !== upperMidi && previousPair.lower !== lowerMidi) {
+      jointMoveCount += 1;
+      const before = Math.abs(previousPair.upper - previousPair.lower) % 12;
+      const after = Math.abs(upperMidi - lowerMidi) % 12;
+      if (before === after && (after === 0 || after === 7)) parallelPerfectCount += 1;
+    }
+    previousPair = { phraseId: upperDecision.phraseId, end: upperDecision.range.end, upper: upperMidi, lower: lowerMidi };
     spreads.push(upperMidi - lowerMidi);
   }
-  if (!overlapMeetsPulse && compareFractions(overlapDuration, primaryPulseAt(prepared, prepared.phrases[0].range.start)) < 0) return { accepted: false };
+  if (compareFractions(overlapPrimaryPulses, fraction(1)) < 0) return { accepted: false };
   if (threeDistinctPitchDecisionCount < 2) return { accepted: false };
   return {
     accepted: true,
@@ -434,6 +503,9 @@ function pairScreen(
       overlapDuration,
       threeDistinctPitchDuration,
       threeDistinctPitchDecisionCount,
+      fewerThanThreePitchClassDuration,
+      jointMoveCount,
+      parallelPerfectCount,
       dropoutParity: true,
       upperLowerSpreadSemitones: spreads,
     },
@@ -519,14 +591,21 @@ export async function assembleWagGeneration(
       rejections.push({ scope: "marginal", reason: "OPTIONAL_MARGINAL_NOT_PERCEPTIBLE", trackPlanIds: [track.trackPlanId] });
       continue;
     }
-    const candidateStatus = track.fullRequiredCoverage ? "complete" : "partial";
+    // Required H1 coverage (WAG §23.2, §24.2): a one-track candidate is complete only when its track holds a role
+    // in every H1-required phrase. The validator checks the same rule independently (`H1_ROLE_MISSING`).
+    const missingRolePhraseCount = intentPlan.phraseIntents.filter((phrase) => phrase.harmonyExpectation === "H1-required"
+      && !phrase.trackRoles.some((candidate) => candidate.trackPlanId === track.trackPlanId)).length;
+    const candidateStatus = track.fullRequiredCoverage && missingRolePhraseCount === 0 ? "complete" : "partial";
     const diagnostics = candidateStatus === "partial"
       ? await createDiagnostics([{
         code: "WAG_V1_PARTIAL_REQUIRED_COVERAGE",
         severity: "error",
         messageKo: "WAG_V1_PARTIAL_REQUIRED_COVERAGE",
         location: { trackPlanIds: [track.trackPlanId] },
-        details: { missingRangeCount: track.decisions.filter((decision) => decision.activity.state === "rest" && decision.placementRole).length },
+        details: {
+          missingRangeCount: track.decisions.filter((decision) => decision.activity.state === "rest" && decision.placementRole).length,
+          ...(missingRolePhraseCount > 0 ? { missingPhraseCount: missingRolePhraseCount } : {}),
+        },
       }], prepared.authority.diagnostics)
       : [];
     const candidate = await buildArrangementCandidate({
@@ -540,7 +619,7 @@ export async function assembleWagGeneration(
       tracks: [{ trackPlanId: track.trackPlanId, events: track.eventPayloads }],
       realizedAnchors: track.realizedAnchors,
       ordinals,
-      metrics: fullSongMetrics(prepared, [track], diagnostics),
+      metrics: fullSongMetrics(prepared, [track], diagnostics, anchorPlan),
       diagnostics,
       canonicalPathKey: candidatePathKey([track], ordinals),
     });
@@ -584,9 +663,9 @@ export async function assembleWagGeneration(
     tracks: [],
     realizedAnchors: [],
     ordinals,
-    metrics: fullSongMetrics(prepared, [], leadOnlyDiagnostics),
+    metrics: fullSongMetrics(prepared, [], leadOnlyDiagnostics, anchorPlan),
     diagnostics: leadOnlyDiagnostics,
-    canonicalPathKey: "wag1-local-v1|tx=0",
+    canonicalPathKey: "wag1-phrase-v1|tx=0",
   });
   const candidates: ArrangementCandidate[] = [leadOnly, ...marginals.flatMap((marginal) => marginal.candidate ? [marginal.candidate] : [])];
   const upper = marginals.find((marginal) => marginal.placementRole === "upper" && marginal.candidateStatus === "complete");
@@ -608,7 +687,7 @@ export async function assembleWagGeneration(
         tracks: pairTracks.map((track) => ({ trackPlanId: track.trackPlanId, events: track.eventPayloads })),
         realizedAnchors: pairTracks.flatMap((track) => track.realizedAnchors),
         ordinals,
-        metrics: fullSongMetrics(prepared, pairTracks, []),
+        metrics: fullSongMetrics(prepared, pairTracks, [], anchorPlan),
         diagnostics: [],
         canonicalPathKey: candidatePathKey(pairTracks, ordinals),
       });
